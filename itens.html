@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Itens — Konta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="assets/favicon-32.png">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .margin-tag {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 6px;
+  }
+  .margin-tag.good { background: var(--emerald-glow); color: var(--emerald); }
+  .margin-tag.mid { background: var(--amber-glow); color: var(--amber); }
+  .margin-tag.bad { background: var(--red-glow); color: var(--red); }
+  .limit-note {
+    font-size: 0.78rem;
+    color: var(--text-faint);
+    margin-top: 6px;
+  }
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+  <div id="shellRoot"></div>
+
+  <main class="main">
+    <div id="trialBannerRoot"></div>
+
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">Catálogo</span>
+        <h1>Itens</h1>
+        <p class="sub">Cadastre o que você vende com custo e preço de venda.</p>
+      </div>
+      <button class="btn btn-primary" id="openCreateBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+        Novo item
+      </button>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+        <h3>Seus itens</h3>
+        <span class="badge badge-emerald" id="itemCountBadge">0 itens</span>
+      </div>
+      <div id="itemsTableWrap"></div>
+    </div>
+  </main>
+</div>
+
+<!-- modal de criação/edição -->
+<div class="modal-backdrop" id="itemModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="modalTitle">Novo item</h3>
+      <button class="modal-close" onclick="closeItemModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <form id="itemForm">
+      <input type="hidden" id="itemId">
+      <div class="input-group">
+        <label for="itemName">Nome do item</label>
+        <input type="text" id="itemName" placeholder="Ex: Camiseta estampada" required>
+      </div>
+      <div class="input-group">
+        <label for="itemDesc">Descrição</label>
+        <textarea id="itemDesc" rows="2" placeholder="Ex: Camiseta 100% algodão, estampa exclusiva"></textarea>
+      </div>
+      <div class="grid grid-2">
+        <div class="input-group">
+          <label for="itemCost">Custo de produção</label>
+          <div class="input-prefix-wrap">
+            <span class="prefix">R$</span>
+            <input type="number" id="itemCost" step="0.01" min="0" placeholder="0,00" required>
+          </div>
+        </div>
+        <div class="input-group">
+          <label for="itemPrice">Preço de venda</label>
+          <div class="input-prefix-wrap">
+            <span class="prefix">R$</span>
+            <input type="number" id="itemPrice" step="0.01" min="0" placeholder="0,00" required>
+          </div>
+        </div>
+      </div>
+      <div class="input-group" style="margin-bottom:6px;">
+        <label>Margem de lucro estimada</label>
+        <div id="marginPreview" style="font-family:var(--font-mono);font-size:1.1rem;color:var(--emerald);">R$ 0,00</div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block" style="margin-top:14px;" id="itemSubmitBtn">Salvar item</button>
+    </form>
+  </div>
+</div>
+
+<!-- modal de confirmação de exclusão -->
+<div class="modal-backdrop" id="confirmModal">
+  <div class="modal" style="max-width:380px;">
+    <div class="modal-head">
+      <h3>Excluir item</h3>
+      <button class="modal-close" onclick="closeConfirmModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <p style="margin-bottom:20px;">Tem certeza que deseja excluir <strong id="confirmItemName" style="color:var(--text);"></strong>? O histórico de vendas desse item será mantido nos relatórios.</p>
+    <div style="display:flex;gap:10px;">
+      <button class="btn btn-ghost btn-block" onclick="closeConfirmModal()">Cancelar</button>
+      <button class="btn btn-danger btn-block" id="confirmDeleteBtn">Excluir</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/supabase-auth.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(async function () {
+  const ctx = await renderShell('itens');
+  let pendingDeleteId = null;
+
+  if (ctx) {
+    const { user, status } = ctx;
+    const itemLimit = status.itemLimit; // Infinity para admin/pago/trial, FREE_ITEM_LIMIT para plano grátis
+
+    // banner de status do plano
+    const bannerRoot = document.getElementById('trialBannerRoot');
+    if (status.isTrial) {
+      bannerRoot.innerHTML = `
+        <div class="trial-banner">
+          <div class="text">Teste grátis: itens ilimitados — restam <strong>${status.daysLeft} dia(s)</strong>. Depois disso, o plano grátis permite ${FREE_ITEM_LIMIT} item.</div>
+          <button class="btn btn-secondary btn-sm" onclick="showUpgradeModal()">Ver planos</button>
+        </div>`;
+    } else if (status.isFree) {
+      bannerRoot.innerHTML = `
+        <div class="trial-banner">
+          <div class="text">Plano grátis: até <strong>${FREE_ITEM_LIMIT} item cadastrado</strong>. Assine para cadastrar itens ilimitados.</div>
+          <button class="btn btn-primary btn-sm" onclick="showUpgradeModal()">Assinar agora</button>
+        </div>`;
+    }
+
+    function marginTag(cost, price) {
+      const margin = price - cost;
+      const pct = price > 0 ? (margin / price) * 100 : 0;
+      let cls = 'good';
+      if (pct < 15) cls = 'bad';
+      else if (pct < 35) cls = 'mid';
+      return `<span class="margin-tag ${cls}">${pct.toFixed(0)}%</span>`;
+    }
+
+    function renderTable() {
+      const items = getItems(user.id);
+      const limitText = itemLimit === Infinity ? '' : ` / ${itemLimit}`;
+      document.getElementById('itemCountBadge').textContent = `${items.length}${limitText} ${items.length === 1 ? 'item' : 'itens'}`;
+      document.getElementById('itemCountBadge').className = 'badge ' + (items.length >= itemLimit ? 'badge-amber' : 'badge-emerald');
+      const wrap = document.getElementById('itemsTableWrap');
+
+      if (items.length === 0) {
+        wrap.innerHTML = `
+          <div class="empty-state">
+            ${icon('box2')}
+            <div class="title">Nenhum item cadastrado</div>
+            <p>Crie seu primeiro item para começar a vender.</p>
+          </div>`;
+        return;
+      }
+
+      wrap.innerHTML = `
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Descrição</th>
+                <th class="money">Custo</th>
+                <th class="money">Preço</th>
+                <th class="money">Margem</th>
+                <th>Vendidos</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${items.map(item => `
+                <tr data-item-id="${item.id}">
+                  <td style="color:var(--text);font-weight:600;">${escapeHtml(item.name)}</td>
+                  <td style="max-width:220px;white-space:normal;color:var(--text-faint);">${escapeHtml(item.desc || '—')}</td>
+                  <td class="money">${formatBRL(item.cost)}</td>
+                  <td class="money" style="color:var(--emerald);">${formatBRL(item.price)}</td>
+                  <td class="money">${marginTag(item.cost, item.price)}</td>
+                  <td>${item.sold || 0}</td>
+                  <td>
+                    <div style="display:flex;gap:6px;">
+                      <button class="btn btn-secondary btn-sm" onclick="openEditModal('${item.id}')" aria-label="Editar">${icon('edit')}</button>
+                      <button class="btn btn-danger btn-sm" onclick="openConfirmModal('${item.id}', '${escapeHtml(item.name).replace(/'/g, "\\'")}')" aria-label="Excluir">${icon('trash')}</button>
+                    </div>
+                  </td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    // ---- modal criar/editar ----
+    function openCreateModal() {
+      if (getItems(user.id).length >= itemLimit) {
+        showUpgradeModal();
+        return;
+      }
+      document.getElementById('modalTitle').textContent = 'Novo item';
+      document.getElementById('itemSubmitBtn').textContent = 'Salvar item';
+      document.getElementById('itemForm').reset();
+      document.getElementById('itemId').value = '';
+      updateMarginPreview();
+      document.getElementById('itemModal').classList.add('open');
+    }
+
+    window.openEditModal = function (id) {
+      const item = getItems(user.id).find(i => i.id === id);
+      if (!item) return;
+      document.getElementById('modalTitle').textContent = 'Editar item';
+      document.getElementById('itemSubmitBtn').textContent = 'Salvar alterações';
+      document.getElementById('itemId').value = item.id;
+      document.getElementById('itemName').value = item.name;
+      document.getElementById('itemDesc').value = item.desc || '';
+      document.getElementById('itemCost').value = item.cost;
+      document.getElementById('itemPrice').value = item.price;
+      updateMarginPreview();
+      document.getElementById('itemModal').classList.add('open');
+    };
+
+    window.closeItemModal = function () {
+      document.getElementById('itemModal').classList.remove('open');
+    };
+
+    function updateMarginPreview() {
+      const cost = parseFloat(document.getElementById('itemCost').value) || 0;
+      const price = parseFloat(document.getElementById('itemPrice').value) || 0;
+      const margin = price - cost;
+      const preview = document.getElementById('marginPreview');
+      preview.textContent = formatBRL(margin) + (price > 0 ? ` (${((margin / price) * 100).toFixed(0)}%)` : '');
+      preview.style.color = margin > 0 ? 'var(--emerald)' : margin < 0 ? 'var(--red)' : 'var(--text-faint)';
+    }
+    document.getElementById('itemCost').addEventListener('input', updateMarginPreview);
+    document.getElementById('itemPrice').addEventListener('input', updateMarginPreview);
+
+    document.getElementById('itemForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      const id = document.getElementById('itemId').value;
+      const fields = {
+        name: document.getElementById('itemName').value,
+        desc: document.getElementById('itemDesc').value,
+        cost: document.getElementById('itemCost').value,
+        price: document.getElementById('itemPrice').value,
+      };
+      if (id) {
+        updateItem(user.id, id, {
+          ...fields,
+          cost: parseFloat(fields.cost) || 0,
+          price: parseFloat(fields.price) || 0,
+        });
+        showToast('Item atualizado com sucesso.');
+      } else {
+        addItem(user.id, fields);
+        showToast('Item cadastrado com sucesso.');
+      }
+      closeItemModal();
+      renderTable();
+    });
+
+    // ---- modal confirmar exclusão ----
+    window.openConfirmModal = function (id, name) {
+      pendingDeleteId = id;
+      document.getElementById('confirmItemName').textContent = name;
+      document.getElementById('confirmModal').classList.add('open');
+    };
+    window.closeConfirmModal = function () {
+      document.getElementById('confirmModal').classList.remove('open');
+      pendingDeleteId = null;
+    };
+    document.getElementById('confirmDeleteBtn').addEventListener('click', function () {
+      if (pendingDeleteId) {
+        const row = document.querySelector(`tr[data-item-id="${pendingDeleteId}"]`);
+        const idToDelete = pendingDeleteId;
+        closeConfirmModal();
+        if (row) {
+          row.classList.add('row-delete-out');
+          setTimeout(() => {
+            deleteItem(user.id, idToDelete);
+            showToast('Item excluído.', 'error');
+            renderTable();
+          }, 220);
+        } else {
+          deleteItem(user.id, idToDelete);
+          showToast('Item excluído.', 'error');
+          renderTable();
+        }
+        return;
+      }
+      closeConfirmModal();
+    });
+
+    document.getElementById('openCreateBtn').addEventListener('click', openCreateModal);
+
+    // fecha modal clicando fora
+    [document.getElementById('itemModal'), document.getElementById('confirmModal')].forEach(modal => {
+      modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('open'); });
+    });
+
+    renderTable();
+  }
+})();
+</script>
+</body>
+</html>

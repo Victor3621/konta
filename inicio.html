@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Início — Konta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="assets/favicon-32.png">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<div class="app-shell">
+  <div id="shellRoot"></div>
+
+  <main class="main">
+    <div id="trialBannerRoot"></div>
+
+    <div class="page-head">
+      <div>
+        <span class="eyebrow" id="dateLabel"></span>
+        <h1 id="greeting">Olá!</h1>
+        <p class="sub" id="subGreeting">Aqui está o resumo da sua operação hoje.</p>
+      </div>
+      <a href="faturamento.html" class="btn btn-primary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+        Registrar venda
+      </a>
+    </div>
+
+    <div class="grid grid-4" id="statsGrid"></div>
+
+    <div class="grid grid-2" style="margin-top:22px;align-items:start;">
+      <div class="card">
+        <h3 style="margin-bottom:4px;">Item mais vendido</h3>
+        <p style="margin-bottom:18px;">Seu produto ou serviço campeão de vendas.</p>
+        <div id="topItemBox"></div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-bottom:4px;">Resumo da conta</h3>
+        <p style="margin-bottom:18px;">Informações sobre seu acesso e plano.</p>
+        <div id="accountBox"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:22px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+        <div>
+          <h3>Últimas vendas</h3>
+        </div>
+        <a href="faturamento.html" class="btn btn-ghost btn-sm">Ver relatório completo</a>
+      </div>
+      <div id="recentSalesBox"></div>
+    </div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/supabase-auth.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(async function () {
+  const ctx = await renderShell('inicio');
+  if (ctx) {
+    const { user, status } = ctx;
+
+    // saudação
+    const now = new Date();
+    document.getElementById('dateLabel').textContent = now.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
+    const hour = now.getHours();
+    const greet = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
+    document.getElementById('greeting').textContent = `${greet}, ${user.name.split(' ')[0]}`;
+    document.getElementById('subGreeting').textContent = 'Aqui está o resumo da sua operação hoje.';
+
+    // banner de status do plano
+    const bannerRoot = document.getElementById('trialBannerRoot');
+    if (status.isTrial) {
+      bannerRoot.innerHTML = `
+        <div class="trial-banner">
+          <div class="text">Você está no <strong>teste grátis</strong> — restam <strong>${status.daysLeft} dia(s)</strong> com tudo liberado.</div>
+          <button class="btn btn-secondary btn-sm" onclick="showUpgradeModal()">Ver planos</button>
+        </div>`;
+    } else if (status.isFree) {
+      bannerRoot.innerHTML = `
+        <div class="trial-banner">
+          <div class="text">Você está no <strong>plano grátis</strong>. Assine para liberar itens ilimitados e relatórios completos.</div>
+          <button class="btn btn-primary btn-sm" onclick="showUpgradeModal()">Assinar agora</button>
+        </div>`;
+    }
+
+    // stats
+    const metrics = computeMetrics(user.id);
+    document.getElementById('statsGrid').innerHTML = `
+      <div class="card stat-card">
+        <div class="icon-box">${icon('chart')}</div>
+        <span class="label">Faturamento total</span>
+        <span class="value money">${formatBRL(metrics.revenue)}</span>
+      </div>
+      <div class="card stat-card amber">
+        <div class="icon-box">${icon('cart')}</div>
+        <span class="label">Vendas hoje</span>
+        <span class="value money">${formatBRL(metrics.revenueToday)}</span>
+        <span class="delta up">${metrics.unitsToday} unidade(s) hoje</span>
+      </div>
+      <div class="card stat-card">
+        <div class="icon-box">${icon('box2')}</div>
+        <span class="label">Unidades vendidas</span>
+        <span class="value">${metrics.unitsSold}</span>
+      </div>
+      <div class="card stat-card amber">
+        <div class="icon-box">${icon('crown')}</div>
+        <span class="label">Lucro estimado</span>
+        <span class="value money">${formatBRL(metrics.profit)}</span>
+      </div>
+    `;
+
+    // top item
+    const topBox = document.getElementById('topItemBox');
+    if (metrics.topItem && metrics.topItem.sold > 0) {
+      topBox.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <div style="font-weight:600;font-size:1.05rem;">${escapeHtml(metrics.topItem.name)}</div>
+            <div style="font-size:0.82rem;color:var(--text-faint);margin-top:2px;">${escapeHtml(metrics.topItem.desc || 'Sem descrição')}</div>
+          </div>
+          <div style="text-align:right;">
+            <div class="money" style="color:var(--emerald);font-size:1.2rem;">${formatBRL(metrics.topItem.price)}</div>
+            <div style="font-size:0.78rem;color:var(--text-faint);">${metrics.topItem.sold} vendida(s)</div>
+          </div>
+        </div>`;
+    } else {
+      topBox.innerHTML = `
+        <div class="empty-state" style="padding:24px 10px;">
+          ${icon('box2')}
+          <div class="title">Nenhuma venda ainda</div>
+          <p>Cadastre um item e registre sua primeira venda.</p>
+        </div>`;
+    }
+
+    // resumo da conta
+    document.getElementById('accountBox').innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div style="display:flex;justify-content:space-between;font-size:0.88rem;">
+          <span style="color:var(--text-faint);">E-mail</span>
+          <span style="font-weight:600;">${escapeHtml(user.email)}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:0.88rem;">
+          <span style="color:var(--text-faint);">Plano</span>
+          <span class="badge ${status.isPaid ? 'badge-emerald' : status.isTrial ? 'badge-amber' : 'badge-amber'}">
+            ${status.isPaid ? 'Pago' : status.isTrial ? 'Teste grátis' : 'Grátis'}
+          </span>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:0.88rem;">
+          <span style="color:var(--text-faint);">Itens cadastrados</span>
+          <span style="font-weight:600;">${metrics.itemCount}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:0.88rem;">
+          <span style="color:var(--text-faint);">Conta criada em</span>
+          <span style="font-weight:600;">${formatDate(user.createdAt)}</span>
+        </div>
+        ${!status.isPaid ? `<button class="btn btn-secondary btn-block" onclick="showUpgradeModal()" style="margin-top:4px;">Gerenciar plano</button>` : ''}
+      </div>`;
+
+    // últimas vendas
+    const sales = getSales(user.id).slice().reverse().slice(0, 6);
+    const recentBox = document.getElementById('recentSalesBox');
+    if (sales.length === 0) {
+      recentBox.innerHTML = `
+        <div class="empty-state">
+          ${icon('cart')}
+          <div class="title">Nenhuma venda registrada</div>
+          <p>Vá até a página de faturamento para registrar sua primeira venda.</p>
+        </div>`;
+    } else {
+      recentBox.innerHTML = `
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Item</th><th>Data</th><th class="money">Valor</th></tr></thead>
+            <tbody>
+              ${sales.map(s => `
+                <tr>
+                  <td>${escapeHtml(s.itemName)}</td>
+                  <td>${formatDateTime(s.date)}</td>
+                  <td class="money money">${formatBRL(s.price)}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    }
+  }
+})();
+</script>
+</body>
+</html>

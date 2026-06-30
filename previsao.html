@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Previsão — Konta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="assets/favicon-32.png">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .forecast-list { display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow-y: auto; padding-right: 4px; }
+  .forecast-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 12px; border-radius: 10px; background: var(--surface-2);
+    border: 1px solid transparent;
+  }
+  .forecast-row.today { border-color: var(--emerald); background: var(--emerald-glow); }
+  .forecast-row.empty { opacity: 0.45; }
+  .forecast-date { width: 60px; flex-shrink: 0; }
+  .forecast-date .day { font-family: var(--font-mono); font-weight: 700; font-size: 0.95rem; color: var(--text); }
+  .forecast-date .wk { font-size: 0.66rem; text-transform: uppercase; color: var(--text-faint); }
+  .forecast-bar-wrap { flex: 1; height: 8px; background: var(--bg-soft); border-radius: 6px; overflow: hidden; }
+  .forecast-bar { height: 100%; background: var(--emerald); border-radius: 6px; }
+  .forecast-value { font-family: var(--font-mono); font-weight: 700; font-size: 0.85rem; color: var(--text); width: 95px; text-align: right; flex-shrink: 0; }
+  .forecast-count { font-size: 0.68rem; color: var(--text-faint); width: 70px; text-align: right; flex-shrink: 0; }
+
+  .rank-list { display: flex; flex-direction: column; gap: 8px; }
+  .rank-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 12px; border-radius: 10px; background: var(--surface-2);
+  }
+  .rank-pos {
+    width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.78rem; font-weight: 700; background: var(--bg-soft); color: var(--text-faint);
+  }
+  .rank-pos.gold { background: linear-gradient(145deg, #F5D061, #C9971F); color: #3A2A00; }
+  .rank-pos.silver { background: linear-gradient(145deg, #DCE3E8, #9FA9B0); color: #2A2E33; }
+  .rank-pos.bronze { background: linear-gradient(145deg, #D99A6C, #A36237); color: #2E1B0C; }
+  .rank-name { flex: 1; min-width: 0; }
+  .rank-name .n { font-weight: 600; font-size: 0.9rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rank-name .s { font-size: 0.74rem; color: var(--text-faint); }
+  .rank-value { font-family: var(--font-mono); font-weight: 700; font-size: 0.88rem; color: var(--emerald); flex-shrink: 0; }
+
+  .insight-card {
+    display: flex; gap: 14px; align-items: flex-start;
+    padding: 16px; border-radius: var(--radius-md);
+    background: var(--amber-glow); border: 1px solid var(--amber-dim);
+    margin-bottom: 18px;
+  }
+  .insight-card .icon-box { background: var(--amber-glow); color: var(--amber); flex-shrink: 0; }
+  .insight-card strong { color: var(--amber); }
+
+  /* bloqueio PRO para plano gratuito */
+  .pro-locked { position: relative; }
+  .pro-locked .pro-blur { filter: blur(5px); pointer-events: none; user-select: none; }
+  .pro-overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px; text-align: center;
+    padding: 30px; z-index: 10;
+  }
+  .pro-overlay .badge-pro {
+    background: var(--amber); color: #2E2000; font-weight: 700; font-size: 0.7rem;
+    padding: 4px 10px; border-radius: 20px; text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .pro-overlay h3 { font-size: 1.15rem; max-width: 320px; }
+  .pro-overlay p { max-width: 320px; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+  <div id="shellRoot"></div>
+
+  <main class="main">
+    <div id="trialBannerRoot"></div>
+
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">Inteligência do negócio</span>
+        <h1>Previsão &amp; Ranking</h1>
+        <p class="sub">Veja quanto dinheiro vai cair nos próximos dias e quais produtos realmente dão lucro.</p>
+      </div>
+    </div>
+
+    <div id="pageContent"></div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/supabase-auth.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(async function () {
+  const ctx = await renderShell('previsao');
+  if (ctx) {
+    const { user, status } = ctx;
+    const isPro = status.isPaid || status.isTrial;
+
+    // banner de status do plano
+    const bannerRoot = document.getElementById('trialBannerRoot');
+    if (status.isTrial) {
+      bannerRoot.innerHTML = `
+        <div class="trial-banner">
+          <div class="text">Você está no <strong>teste grátis</strong> — restam <strong>${status.daysLeft} dia(s)</strong> com tudo liberado, incluindo Previsão e Ranking.</div>
+          <button class="btn btn-secondary btn-sm" onclick="showUpgradeModal()">Ver planos</button>
+        </div>`;
+    } else if (status.isFree) {
+      bannerRoot.innerHTML = `
+        <div class="trial-banner">
+          <div class="text">Previsão de fluxo de caixa e Ranking de produtos são recursos do <strong>plano pago</strong>.</div>
+          <button class="btn btn-primary btn-sm" onclick="showUpgradeModal()">Assinar por R$ 9,90/mês</button>
+        </div>`;
+    }
+
+    function renderForecastSection() {
+      const forecast = getCashFlowForecast(user.id, 30);
+      const max = Math.max(1, ...forecast.buckets.map(b => b.total));
+      const today = new Date(); today.setHours(0,0,0,0);
+
+      const rows = forecast.buckets.map(b => {
+        const isToday = b.date.getTime() === today.getTime();
+        const pct = (b.total / max) * 100;
+        return `
+          <div class="forecast-row ${isToday ? 'today' : ''} ${b.total === 0 ? 'empty' : ''}">
+            <div class="forecast-date">
+              <div class="day">${b.label}</div>
+              <div class="wk">${b.weekday}${isToday ? ' · hoje' : ''}</div>
+            </div>
+            <div class="forecast-bar-wrap"><div class="forecast-bar" style="width:${pct}%;"></div></div>
+            <div class="forecast-value">${formatBRL(b.total)}</div>
+            <div class="forecast-count">${b.count > 0 ? b.count + ' venda(s)' : '—'}</div>
+          </div>`;
+      }).join('');
+
+      return `
+        <div class="grid grid-3" style="margin-bottom:20px;">
+          <div class="card stat-card">
+            <div class="icon-box">${icon('trending')}</div>
+            <span class="label">Previsto em 30 dias</span>
+            <span class="value money">${formatBRL(forecast.totalForecast)}</span>
+          </div>
+          <div class="card stat-card amber">
+            <div class="icon-box">${icon('calendar')}</div>
+            <span class="label">Previsto em 7 dias</span>
+            <span class="value money">${formatBRL(forecast.next7)}</span>
+          </div>
+          <div class="card stat-card">
+            <div class="icon-box">${icon('crown')}</div>
+            <span class="label">Dia mais forte</span>
+            <span class="value" style="font-size:1.1rem;">${forecast.busiestDay.total > 0 ? `${forecast.busiestDay.label} · ${formatBRL(forecast.busiestDay.total)}` : '—'}</span>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom:4px;">Próximos 30 dias</h3>
+          <p style="margin-bottom:16px;">Inclui vendas à vista, com data futura e parcelas já registradas.</p>
+          <div class="forecast-list">${rows}</div>
+        </div>`;
+    }
+
+    function renderRankingSection() {
+      const ranking = getProductRanking(user.id);
+      if (ranking.byProfit.length === 0) {
+        return `
+          <div class="card" style="margin-top:22px;">
+            <h3 style="margin-bottom:4px;">Ranking de produtos</h3>
+            <div class="empty-state">${icon('medal')}<div class="title">Sem dados ainda</div><p>Cadastre itens e registre vendas para ver o ranking.</p></div>
+          </div>`;
+      }
+
+      const medalClass = (i) => i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
+
+      const profitRows = ranking.byProfit.slice(0, 5).map((item, i) => `
+        <div class="rank-row">
+          <div class="rank-pos ${medalClass(i)}">${i + 1}</div>
+          <div class="rank-name"><div class="n">${escapeHtml(item.name)}</div><div class="s">${item.unitsSold} vendida(s)</div></div>
+          <div class="rank-value">${formatBRL(item.totalProfit)}</div>
+        </div>`).join('');
+
+      const unitsRows = ranking.byUnits.slice(0, 5).map((item, i) => `
+        <div class="rank-row">
+          <div class="rank-pos ${medalClass(i)}">${i + 1}</div>
+          <div class="rank-name"><div class="n">${escapeHtml(item.name)}</div><div class="s">${formatBRL(item.totalProfit)} de lucro</div></div>
+          <div class="rank-value" style="color:var(--text);">${item.unitsSold}x</div>
+        </div>`).join('');
+
+      const insight = ranking.mismatch ? `
+        <div class="insight-card">
+          <div class="icon-box" style="width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;">${icon('alert')}</div>
+          <div>
+            <strong>${escapeHtml(ranking.topByUnits.name)}</strong> é o seu produto mais vendido, mas <strong>${escapeHtml(ranking.topByProfit.name)}</strong> é quem realmente traz mais lucro. Vale a pena dar mais destaque a ele.
+          </div>
+        </div>` : '';
+
+      return `
+        ${insight}
+        <div class="grid grid-2">
+          <div class="card">
+            <h3 style="margin-bottom:4px;display:flex;align-items:center;gap:8px;"><span style="width:18px;height:18px;display:inline-flex;color:var(--emerald);">${icon('crown')}</span> Mais lucrativos</h3>
+            <p style="margin-bottom:14px;">Ordenado pelo lucro total já gerado.</p>
+            <div class="rank-list">${profitRows}</div>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:4px;display:flex;align-items:center;gap:8px;"><span style="width:18px;height:18px;display:inline-flex;color:var(--emerald);">${icon('cart')}</span> Mais vendidos</h3>
+            <p style="margin-bottom:14px;">Ordenado pela quantidade de unidades vendidas.</p>
+            <div class="rank-list">${unitsRows}</div>
+          </div>
+        </div>`;
+    }
+
+    function renderPage() {
+      const content = document.getElementById('pageContent');
+
+      if (!isPro) {
+        // plano grátis: mostra uma prévia borrada com CTA de upgrade por cima
+        content.innerHTML = `
+          <div class="pro-locked">
+            <div class="pro-blur">
+              ${renderForecastSection()}
+              <div style="margin-top:22px;">${renderRankingSection()}</div>
+            </div>
+            <div class="pro-overlay">
+              <span class="badge-pro">Recurso PRO</span>
+              <h3>Veja quanto vai cair no seu caixa e qual produto dá mais lucro</h3>
+              <p>Disponível no plano pago e durante o teste grátis de 7 dias.</p>
+              <button class="btn btn-primary" onclick="showUpgradeModal()">Assinar por R$ 9,90/mês</button>
+            </div>
+          </div>`;
+        return;
+      }
+
+      content.innerHTML = `
+        ${renderForecastSection()}
+        <div style="margin-top:22px;">${renderRankingSection()}</div>`;
+    }
+
+    renderPage();
+  }
+})();
+</script>
+</body>
+</html>

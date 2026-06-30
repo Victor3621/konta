@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Faturamento — Konta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="assets/favicon-32.png">
+<link rel="stylesheet" href="assets/style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  .chart-card { position: relative; }
+  .chart-svg-wrap { width: 100%; overflow-x: auto; }
+  .chart-tooltip {
+    position: absolute;
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 0.76rem;
+    color: var(--text);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.1s;
+    white-space: nowrap;
+    transform: translate(-50%, -110%);
+    z-index: 5;
+  }
+  .range-toggle { display: flex; gap: 6px; }
+  .range-toggle button {
+    background: var(--surface-2); color: var(--text-faint);
+    border: 1px solid var(--border-soft);
+    padding: 6px 12px; border-radius: 7px; font-size: 0.78rem; font-weight: 600;
+  }
+  .range-toggle button.active { background: var(--emerald-glow); color: var(--emerald); border-color: var(--emerald-dim); }
+
+  .sale-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }
+  @media (max-width: 980px) { .sale-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 560px) { .sale-grid { grid-template-columns: 1fr; } }
+
+  .qty-row { display: flex; align-items: center; gap: 10px; }
+  .qty-stepper {
+    display: flex; align-items: center;
+    border: 1px solid var(--border); border-radius: 8px;
+    overflow: hidden; flex-shrink: 0;
+  }
+  .qty-stepper button {
+    background: var(--surface-2); color: var(--text);
+    width: 30px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1rem; font-weight: 700;
+  }
+  .qty-stepper button:hover { background: var(--border-soft); }
+  .qty-stepper button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .qty-stepper input {
+    width: 38px; text-align: center; border: none; border-left: 1px solid var(--border); border-right: 1px solid var(--border);
+    background: var(--bg-soft); color: var(--text); font-family: var(--font-mono); font-size: 0.88rem;
+    padding: 0; height: 32px;
+  }
+  .qty-total {
+    font-family: var(--font-mono); font-size: 0.82rem; color: var(--text-faint); flex: 1; text-align: right;
+  }
+  .qty-total strong { color: var(--emerald); }
+
+  .receive-row { display: flex; flex-direction: column; gap: 8px; }
+  .receive-toggle {
+    display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+  }
+  .receive-toggle button {
+    flex: 1; background: var(--surface-2); color: var(--text-faint);
+    padding: 7px 4px; font-size: 0.66rem; font-weight: 600;
+    display: flex; align-items: center; justify-content: center; gap: 3px;
+    border-right: 1px solid var(--border);
+  }
+  .receive-toggle button:last-child { border-right: none; }
+  .receive-toggle button svg { width: 11px; height: 11px; flex-shrink: 0; }
+  .receive-toggle button.active { background: var(--emerald-glow); color: var(--emerald); }
+  .receive-date-input {
+    background: var(--bg-soft); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 10px; border-radius: 8px; font-size: 0.82rem; font-family: var(--font-body);
+    width: 100%;
+  }
+
+  /* mini barra de faturamento gerado por item */
+  .item-revenue-bar-wrap {
+    position: relative; height: 22px; background: var(--bg-soft);
+    border-radius: 6px; overflow: hidden; border: 1px solid var(--border-soft);
+  }
+  .item-revenue-bar {
+    position: absolute; inset: 0 auto 0 0; background: var(--emerald-glow);
+    border-right: 2px solid var(--emerald); transition: width 0.3s ease;
+  }
+  .item-revenue-label {
+    position: relative; z-index: 1; display: flex; align-items: center; height: 100%;
+    padding: 0 8px; font-size: 0.68rem; font-family: var(--font-mono); color: var(--text-soft);
+  }
+
+  /* desconto */
+  .discount-toggle-btn { font-size: 0.78rem; padding: 8px 10px; }
+  .discount-row { display: flex; gap: 8px; }
+  .discount-row select {
+    background: var(--bg-soft); border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 8px 8px; font-size: 0.82rem; width: 64px; flex-shrink: 0;
+  }
+  .discount-row input {
+    background: var(--bg-soft); border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 8px 10px; font-size: 0.82rem; flex: 1;
+  }
+
+  /* modal de parcelamento */
+  .installment-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 0; border-bottom: 1px solid var(--border-soft);
+  }
+  .installment-row:last-child { border-bottom: none; }
+  .installment-num {
+    width: 26px; height: 26px; border-radius: 50%; background: var(--surface-2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.74rem; font-weight: 700; color: var(--text-faint); flex-shrink: 0;
+  }
+  .installment-row input[type="date"] { flex: 1.3; font-size: 0.82rem; }
+  .installment-row .input-prefix-wrap { flex: 1; }
+  .installment-row .input-prefix-wrap input { font-size: 0.82rem; padding: 8px 10px 8px 28px; }
+  .installment-row .prefix { font-size: 0.78rem; }
+  .installment-remove {
+    background: var(--red-glow); color: var(--red); width: 28px; height: 28px;
+    border-radius: 7px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .installment-remove svg { width: 13px; height: 13px; }
+  .installment-summary {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-soft);
+    font-size: 0.85rem;
+  }
+  .installment-summary .ok { color: var(--emerald); }
+  .installment-summary .mismatch { color: var(--red); }
+
+  .sub-day-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 8px; }
+  .sub-day-btn {
+    background: var(--surface-2); color: var(--text-soft); border: 1px solid var(--border-soft);
+    border-radius: 7px; padding: 8px 0; font-size: 0.78rem; font-weight: 600; text-align: center;
+  }
+  .sub-day-btn.active { background: var(--emerald-glow); color: var(--emerald); border-color: var(--emerald-dim); }
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+  <div id="shellRoot"></div>
+
+  <main class="main">
+    <div id="trialBannerRoot"></div>
+
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">Relatório</span>
+        <h1>Faturamento</h1>
+        <p class="sub">Acompanhe a evolução das vendas e registre novas com um clique.</p>
+      </div>
+    </div>
+
+    <div class="grid grid-4" id="statsRow" style="margin-bottom:20px;"></div>
+
+    <div class="card chart-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
+        <h3>Evolução do faturamento</h3>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <div class="range-toggle" id="rangeToggle">
+            <button data-days="7">7 dias</button>
+            <button data-days="14" class="active">14 dias</button>
+            <button data-days="30">30 dias</button>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="exportCsvBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg> CSV</button>
+          <button class="btn btn-ghost btn-sm" id="exportPdfBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h4"/></svg> PDF</button>
+        </div>
+      </div>
+      <div class="chart-svg-wrap">
+        <div id="chartTooltip" class="chart-tooltip"></div>
+        <svg id="chartSvg" width="100%" height="260" viewBox="0 0 900 260" preserveAspectRatio="none"></svg>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:22px;" id="goalCard"></div>
+
+    <div class="card" style="margin-top:22px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:4px;">
+        <div>
+          <h3>Registrar venda</h3>
+          <p style="font-size:0.85rem;margin-top:4px;">Clique no item vendido para somar ao faturamento.</p>
+        </div>
+        <a href="itens.html" class="btn btn-secondary btn-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg> Novo item</a>
+      </div>
+      <div id="quickSaleWrap"></div>
+    </div>
+
+    <div class="card" style="margin-top:22px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+        <h3>Histórico de vendas</h3>
+        <span class="badge badge-emerald" id="salesCountBadge">0 vendas</span>
+      </div>
+      <div id="historyBox"></div>
+    </div>
+  </main>
+</div>
+
+<!-- modal de parcelamento -->
+<div class="modal-backdrop" id="installmentModal">
+  <div class="modal" style="max-width:480px;">
+    <div class="modal-head">
+      <h3>Configurar parcelas</h3>
+      <button class="modal-close" onclick="closeInstallmentModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <p style="margin-bottom:14px;font-size:0.85rem;" id="installmentItemLabel"></p>
+    <div class="input-group" style="margin-bottom:14px;">
+      <label for="installmentTotalValue">Valor total a parcelar</label>
+      <div class="input-prefix-wrap">
+        <span class="prefix">R$</span>
+        <input type="number" id="installmentTotalValue" step="0.01" min="0">
+      </div>
+      <span class="hint">Pode ajustar o valor total (ex: dar um desconto) antes de dividir em parcelas.</span>
+    </div>
+    <div class="input-group" style="margin-bottom:14px;">
+      <label for="installmentCount">Número de parcelas</label>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <input type="number" id="installmentCount" min="2" max="24" value="2" style="max-width:90px;">
+        <button class="btn btn-secondary btn-sm" id="regenerateInstallmentsBtn">Gerar datas mensais</button>
+      </div>
+      <span class="hint">Datas e valores abaixo podem ser editados livremente.</span>
+    </div>
+    <div id="installmentList"></div>
+    <div class="installment-summary">
+      <span>Soma das parcelas:</span>
+      <strong id="installmentSum"></strong>
+    </div>
+    <button type="button" class="btn btn-primary btn-block" style="margin-top:16px;" id="confirmInstallmentsBtn">Confirmar venda parcelada</button>
+  </div>
+</div>
+
+<!-- modal de assinatura mensal -->
+<div class="modal-backdrop" id="subscriptionModal">
+  <div class="modal" style="max-width:420px;">
+    <div class="modal-head">
+      <h3>Configurar assinatura mensal</h3>
+      <button class="modal-close" onclick="closeSubscriptionModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <p style="margin-bottom:14px;font-size:0.85rem;" id="subscriptionItemLabel"></p>
+    <div class="input-group" style="margin-bottom:14px;">
+      <label for="subscriptionValue">Valor da mensalidade</label>
+      <div class="input-prefix-wrap">
+        <span class="prefix">R$</span>
+        <input type="number" id="subscriptionValue" step="0.01" min="0">
+      </div>
+      <span class="hint">Pode ajustar o valor (ex: dar um desconto) antes de confirmar.</span>
+    </div>
+    <div class="input-group" style="margin-bottom:6px;">
+      <label>Dia da cobrança todo mês</label>
+      <div class="sub-day-grid" id="subDayGrid"></div>
+      <span class="hint">A primeira cobrança é feita agora; as próximas caem automaticamente nesse dia.</span>
+    </div>
+    <button type="button" class="btn btn-primary btn-block" style="margin-top:16px;" id="confirmSubscriptionBtn">Iniciar assinatura</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/supabase-auth.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(async function () {
+  const ctx = await renderShell('faturamento');
+  if (ctx) {
+    const { user, status, locked } = ctx;
+    let currentRange = 14;
+
+    // banner de status do plano
+    const bannerRoot = document.getElementById('trialBannerRoot');
+    if (status.isTrial) {
+      bannerRoot.innerHTML = `
+        <div class="trial-banner">
+          <div class="text">Você está no <strong>teste grátis</strong> — restam <strong>${status.daysLeft} dia(s)</strong> com tudo liberado.</div>
+          <button class="btn btn-secondary btn-sm" onclick="showUpgradeModal()">Ver planos</button>
+        </div>`;
+    } else if (status.isFree) {
+      bannerRoot.innerHTML = `
+        <div class="trial-banner">
+          <div class="text">Você está no <strong>plano grátis</strong>. Assine para liberar itens ilimitados e relatórios completos.</div>
+          <button class="btn btn-primary btn-sm" onclick="showUpgradeModal()">Assinar agora</button>
+        </div>`;
+    }
+
+    function renderStats() {
+      const m = computeMetrics(user.id);
+      const statsRow = document.getElementById('statsRow');
+      const alreadyRendered = statsRow.dataset.rendered === 'true';
+
+      if (!alreadyRendered) {
+        statsRow.innerHTML = `
+          <div class="card stat-card">
+            <div class="icon-box">${icon('chart')}</div>
+            <span class="label">Faturamento total</span>
+            <span class="value money" id="statRevenue">${formatBRL(m.revenue)}</span>
+          </div>
+          <div class="card stat-card amber">
+            <div class="icon-box">${icon('crown')}</div>
+            <span class="label">Lucro recebido</span>
+            <span class="value money" id="statProfit">${formatBRL(m.profit)}</span>
+          </div>
+          <div class="card stat-card">
+            <div class="icon-box">${icon('box2')}</div>
+            <span class="label">Unidades vendidas</span>
+            <span class="value" id="statUnits">${m.unitsSold}</span>
+          </div>
+          <div class="card stat-card amber">
+            <div class="icon-box">${icon('calendar')}</div>
+            <span class="label">A receber</span>
+            <span class="value money" id="statPending">${formatBRL(m.pendingValue)}</span>
+            <span class="delta" id="statPendingCount" style="color:var(--amber);${m.pendingCount > 0 ? '' : 'display:none;'}">${m.pendingCount} venda(s) pendente(s)</span>
+          </div>
+        `;
+        statsRow.dataset.rendered = 'true';
+        return;
+      }
+
+      // já existe na tela: só anima os números até o novo valor, sem recriar os cards
+      const revenueEl = document.getElementById('statRevenue');
+      const profitEl = document.getElementById('statProfit');
+      const pendingEl = document.getElementById('statPending');
+      const unitsEl = document.getElementById('statUnits');
+      const pendingCountEl = document.getElementById('statPendingCount');
+
+      animateNumber(revenueEl, parseBRL(revenueEl.textContent), m.revenue);
+      animateNumber(profitEl, parseBRL(profitEl.textContent), m.profit);
+      animateNumber(pendingEl, parseBRL(pendingEl.textContent), m.pendingValue);
+      unitsEl.textContent = m.unitsSold;
+      if (m.pendingCount > 0) {
+        pendingCountEl.textContent = `${m.pendingCount} venda(s) pendente(s)`;
+        pendingCountEl.style.display = '';
+      } else {
+        pendingCountEl.style.display = 'none';
+      }
+    }
+
+    function renderChart(days) {
+      const buckets = revenueByDay(user.id, days);
+      const max = Math.max(1, ...buckets.map(b => b.total));
+      const W = 900, H = 260;
+      const padL = 10, padR = 10, padT = 20, padB = 30;
+      const innerW = W - padL - padR;
+      const innerH = H - padT - padB;
+
+      const gap = days <= 7 ? 14 : days <= 14 ? 8 : 4;
+      const barW = Math.max(3, (innerW / buckets.length) - gap);
+      const stepX = innerW / buckets.length;
+
+      const bars = buckets.map((b, i) => {
+        const x = padL + i * stepX + (stepX - barW) / 2;
+        const barH = max > 0 ? (b.total / max) * innerH : 0;
+        const y = padT + innerH - barH;
+        return { x, y, w: barW, h: barH, b, cx: x + barW / 2 };
+      });
+
+      // grid lines (4 horizontais)
+      let gridLines = '';
+      for (let i = 0; i <= 3; i++) {
+        const y = padT + (innerH / 3) * i;
+        gridLines += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border-soft)" stroke-width="1" />`;
+      }
+
+      // labels eixo X (mostra poucos pra não poluir)
+      const labelEvery = days <= 7 ? 1 : days <= 14 ? 2 : 5;
+      let xLabels = '';
+      bars.forEach((bar, i) => {
+        if (i % labelEvery === 0 || i === bars.length - 1) {
+          xLabels += `<text x="${bar.cx}" y="${H - 8}" font-size="10" fill="var(--text-faint)" text-anchor="middle" font-family="Inter, sans-serif">${bar.b.label}</text>`;
+        }
+      });
+
+      const radius = Math.min(5, barW / 2);
+      const rects = bars.map(bar => {
+        const hasValue = bar.b.total > 0;
+        const minH = hasValue ? Math.max(bar.h, 3) : 0;
+        const y = padT + innerH - minH;
+        return `
+          <rect x="${bar.x}" y="${y}" width="${bar.w}" height="${minH}"
+            rx="${radius}" ry="${radius}"
+            fill="${hasValue ? 'url(#barGrad)' : 'var(--border-soft)'}"
+            class="chart-bar" data-total="${bar.b.total}" data-label="${bar.b.label}"
+            cx-val="${bar.cx}" cy-val="${y}" />
+        `;
+      }).join('');
+
+      const svg = document.getElementById('chartSvg');
+      svg.innerHTML = `
+        <defs>
+          <linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--emerald)" stop-opacity="1"/>
+            <stop offset="100%" stop-color="var(--emerald)" stop-opacity="0.55"/>
+          </linearGradient>
+        </defs>
+        ${gridLines}
+        ${rects}
+        ${xLabels}
+      `;
+
+      const tooltip = document.getElementById('chartTooltip');
+      svg.querySelectorAll('.chart-bar').forEach(bar => {
+        bar.style.cursor = 'pointer';
+        bar.addEventListener('mouseenter', () => {
+          const total = bar.getAttribute('data-total');
+          const label = bar.getAttribute('data-label');
+          tooltip.textContent = `${label} — ${formatBRL(parseFloat(total))}`;
+          tooltip.style.opacity = '1';
+          const rect = svg.getBoundingClientRect();
+          const xPct = parseFloat(bar.getAttribute('cx-val')) / 900;
+          const yPct = parseFloat(bar.getAttribute('cy-val')) / 260;
+          tooltip.style.left = (xPct * rect.width) + 'px';
+          tooltip.style.top = (yPct * rect.height) + 'px';
+        });
+        bar.addEventListener('mouseleave', () => { tooltip.style.opacity = '0'; });
+      });
+    }
+
+    document.getElementById('rangeToggle').addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      document.querySelectorAll('#rangeToggle button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentRange = parseInt(btn.dataset.days, 10);
+      renderChart(currentRange);
+    });
+
+    function renderQuickSale() {
+      const items = getItems(user.id);
+      const sales = getSales(user.id);
+      const wrap = document.getElementById('quickSaleWrap');
+      if (items.length === 0) {
+        wrap.innerHTML = `
+          <div class="empty-state">
+            ${icon('box2')}
+            <div class="title">Nenhum item cadastrado</div>
+            <p>Cadastre seu primeiro item para começar a registrar vendas.</p>
+            <a href="itens.html" class="btn btn-primary btn-sm" style="margin-top:14px;">Cadastrar item</a>
+          </div>`;
+        return;
+      }
+
+      // faturamento total gerado por cada item, para a mini barra comparativa
+      const revenueByItem = {};
+      items.forEach(it => { revenueByItem[it.id] = 0; });
+      sales.forEach(s => { if (revenueByItem[s.itemId] !== undefined) revenueByItem[s.itemId] += s.price; });
+      const maxItemRevenue = Math.max(1, ...Object.values(revenueByItem));
+
+      wrap.innerHTML = `<div class="sale-grid">
+        ${items.map(item => {
+          const itemRevenue = revenueByItem[item.id] || 0;
+          const barPct = (itemRevenue / maxItemRevenue) * 100;
+          return `
+          <div class="sale-item" id="sale-${item.id}">
+            <div class="top">
+              <div>
+                <div class="name">${escapeHtml(item.name)}</div>
+                <div class="desc">${escapeHtml(item.desc || 'Sem descrição')}</div>
+              </div>
+              <div class="price">${formatBRL(item.price)}</div>
+            </div>
+            <div class="item-revenue-bar-wrap" title="Faturamento gerado por este item">
+              <div class="item-revenue-bar" style="width:${barPct}%;"></div>
+              <span class="item-revenue-label">${formatBRL(itemRevenue)} gerado</span>
+            </div>
+            <div class="meta-row">
+              <span>Vendidos: <span class="sold-count">${item.sold || 0}</span></span>
+              <button class="btn btn-secondary btn-sm" onclick="handleUndo('${item.id}')" title="Desfazer última venda">${icon('trash')}</button>
+            </div>
+            <div class="qty-row">
+              <div class="qty-stepper">
+                <button type="button" onclick="changeQty('${item.id}', -1)" aria-label="Diminuir quantidade">−</button>
+                <input type="number" min="1" step="1" value="1" id="qty-${item.id}" inputmode="numeric"
+                  onchange="syncQtyTotal('${item.id}', ${item.price})" oninput="syncQtyTotal('${item.id}', ${item.price})">
+                <button type="button" onclick="changeQty('${item.id}', 1)" aria-label="Aumentar quantidade">+</button>
+              </div>
+              <span class="qty-total">Total: <strong id="qtyTotal-${item.id}">${formatBRL(item.price)}</strong></span>
+            </div>
+            <div class="receive-row">
+              <div class="receive-toggle receive-toggle-4" id="receiveToggle-${item.id}">
+                <button type="button" class="active" data-mode="hoje" onclick="setReceiveMode('${item.id}', 'hoje')">${icon('check')} Hoje</button>
+                <button type="button" data-mode="futuro" onclick="setReceiveMode('${item.id}', 'futuro')">${icon('calendar')} Futuro</button>
+                <button type="button" data-mode="parcelado" onclick="setReceiveMode('${item.id}', 'parcelado')">${icon('layers')} Parcelado</button>
+                <button type="button" data-mode="assinatura" onclick="setReceiveMode('${item.id}', 'assinatura')">${icon('repeat')} Assinatura</button>
+              </div>
+              <input type="date" id="receiveDate-${item.id}" class="receive-date-input" style="display:none;" min="${new Date().toISOString().slice(0,10)}">
+            </div>
+            <button class="btn btn-ghost btn-block discount-toggle-btn" id="discountToggle-${item.id}" onclick="toggleDiscountRow('${item.id}')">
+              ${icon('tag')} Aplicar desconto
+            </button>
+            <div class="discount-row" id="discountRow-${item.id}" style="display:none;">
+              <select id="discountType-${item.id}" onchange="syncQtyTotal('${item.id}', ${item.price})">
+                <option value="percent">%</option>
+                <option value="fixed">R$</option>
+              </select>
+              <input type="number" id="discountValue-${item.id}" min="0" step="0.01" placeholder="0" oninput="syncQtyTotal('${item.id}', ${item.price})">
+            </div>
+            <button class="btn btn-primary btn-block" onclick="handleSale('${item.id}')">
+              ${icon('cart')} Vender
+            </button>
+          </div>
+        `;
+        }).join('')}
+      </div>`;
+    }
+
+    function renderHistory() {
+      const sales = getSales(user.id).slice().reverse();
+      document.getElementById('salesCountBadge').textContent = `${sales.length} venda(s)`;
+      const box = document.getElementById('historyBox');
+      if (sales.length === 0) {
+        box.innerHTML = `<div class="empty-state">${icon('cart')}<div class="title">Sem vendas registradas</div><p>Suas vendas aparecerão aqui.</p></div>`;
+        return;
+      }
+      const now = new Date();
+      box.innerHTML = `
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Item</th><th>Venda</th><th>Recebimento</th><th class="money">Custo</th><th class="money">Venda</th><th class="money">Lucro</th></tr></thead>
+            <tbody>
+              ${sales.slice(0, 50).map(s => {
+                const rd = new Date(s.receiveDate || s.date);
+                const isFuture = rd > now;
+                const installmentTag = s.installmentGroup
+                  ? ` <span class="badge badge-emerald" style="font-size:0.62rem;">${s.installmentIndex}/${s.installmentTotal}</span>`
+                  : '';
+                return `
+                <tr>
+                  <td>${escapeHtml(s.itemName)}${installmentTag}</td>
+                  <td>${formatDateTime(s.date)}</td>
+                  <td>${isFuture ? `<span class="badge badge-amber" style="white-space:nowrap;">${formatDate(s.receiveDate)}</span>` : formatDateTime(s.receiveDate || s.date)}</td>
+                  <td class="money">${formatBRL(s.cost)}</td>
+                  <td class="money" style="color:var(--emerald);">${formatBRL(s.price)}</td>
+                  <td class="money">${formatBRL(s.price - s.cost)}</td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    function renderGoalCard() {
+      const goal = getMonthlyGoal(user.id);
+      const m = computeMetrics(user.id);
+      const card = document.getElementById('goalCard');
+      const monthName = new Date().toLocaleDateString('pt-BR', { month: 'long' });
+
+      if (!goal || goal <= 0) {
+        card.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+            <div>
+              <h3 style="display:flex;align-items:center;gap:8px;"><span style="width:20px;height:20px;display:inline-flex;color:var(--emerald);">${icon('target')}</span> Meta de faturamento</h3>
+              <p style="font-size:0.85rem;margin-top:4px;">Defina quanto você quer faturar em ${monthName} e acompanhe o progresso aqui.</p>
+            </div>
+            <button class="btn btn-secondary btn-sm" id="setGoalBtn">Definir meta</button>
+          </div>`;
+      } else {
+        const pct = Math.min(100, (m.revenueThisMonth / goal) * 100);
+        const wasGoalMet = card.dataset.goalMet === 'true';
+        const isGoalMetNow = pct >= 100;
+        const justHitGoal = isGoalMetNow && !wasGoalMet && card.dataset.rendered === 'true';
+        const barColor = pct >= 100 ? 'var(--emerald)' : pct >= 60 ? 'var(--emerald)' : 'var(--amber)';
+
+        card.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+            <div>
+              <h3 style="display:flex;align-items:center;gap:8px;"><span style="width:20px;height:20px;display:inline-flex;color:var(--emerald);">${icon('target')}</span> Meta de ${monthName}</h3>
+              <p style="font-size:0.85rem;margin-top:4px;">${formatBRL(m.revenueThisMonth)} de ${formatBRL(goal)} (${pct.toFixed(0)}%)</p>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="setGoalBtn">Editar meta</button>
+          </div>
+          <div class="goal-bar-track" id="goalBarTrack">
+            <div class="goal-bar-fill ${justHitGoal ? 'goal-bar-shine' : ''}" style="width:${pct}%;background:${barColor};"></div>
+          </div>
+          ${isGoalMetNow ? `<p style="font-size:0.8rem;margin-top:8px;color:var(--emerald);">🎉 Meta batida este mês!</p>` : ''}
+        `;
+        card.dataset.rendered = 'true';
+        card.dataset.goalMet = String(isGoalMetNow);
+
+        if (justHitGoal) {
+          launchConfetti(card);
+        }
+      }
+
+      document.getElementById('setGoalBtn').addEventListener('click', () => {
+        const current = goal || 0;
+        const input = prompt('Qual a meta de faturamento para este mês? (R$)', current > 0 ? current.toFixed(2) : '');
+        if (input === null) return;
+        const value = parseFloat(input.replace(',', '.'));
+        if (isNaN(value) || value < 0) { showToast('Valor inválido.', 'error'); return; }
+        setMonthlyGoal(user.id, value);
+        renderGoalCard();
+        showToast('Meta atualizada.');
+      });
+    }
+
+    function refreshAll() {
+      renderStats();
+      renderChart(currentRange);
+      renderQuickSale();
+      renderHistory();
+      renderGoalCard();
+    }
+
+    /* chamado pelo seletor de tema (em app.js) ao trocar a paleta,
+       para redesenhar o gráfico SVG com as novas cores */
+    window.onThemeChange = function () {
+      renderChart(currentRange);
+    };
+
+    document.getElementById('exportCsvBtn').addEventListener('click', () => {
+      const sales = getSales(user.id);
+      if (sales.length === 0) { showToast('Nenhuma venda para exportar ainda.', 'error'); return; }
+      exportSalesCSV(user.id, user.name);
+      showToast('Relatório CSV exportado.');
+    });
+
+    document.getElementById('exportPdfBtn').addEventListener('click', () => {
+      const sales = getSales(user.id);
+      if (sales.length === 0) { showToast('Nenhuma venda para exportar ainda.', 'error'); return; }
+      const buckets = revenueByDay(user.id, currentRange);
+      const ok = exportSalesPDF(user.id, user.name, buckets);
+      if (ok) showToast('Relatório PDF gerado.');
+    });
+
+    window.changeQty = function (itemId, delta) {
+      const input = document.getElementById('qty-' + itemId);
+      if (!input) return;
+      let val = parseInt(input.value, 10) || 1;
+      val = Math.max(1, val + delta);
+      input.value = val;
+      const item = getItems(user.id).find(i => i.id === itemId);
+      if (item) syncQtyTotal(itemId, item.price);
+    };
+
+    window.syncQtyTotal = function (itemId, price) {
+      const input = document.getElementById('qty-' + itemId);
+      const totalEl = document.getElementById('qtyTotal-' + itemId);
+      if (!input || !totalEl) return;
+      let val = parseInt(input.value, 10);
+      if (!val || val < 1) val = 1;
+      input.value = val;
+      const gross = price * val;
+      const discount = getItemDiscount(itemId);
+      const finalTotal = applyDiscountLocal(gross, discount);
+      if (discount) {
+        totalEl.innerHTML = `<span style="text-decoration:line-through;color:var(--text-faint);font-size:0.8em;">${formatBRL(gross)}</span> ${formatBRL(finalTotal)}`;
+      } else {
+        totalEl.textContent = formatBRL(finalTotal);
+      }
+    };
+
+    let currentInstallmentItemId = null;
+
+    window.toggleDiscountRow = function (itemId) {
+      const row = document.getElementById('discountRow-' + itemId);
+      if (!row) return;
+      const showing = row.style.display !== 'none';
+      row.style.display = showing ? 'none' : 'flex';
+      if (showing) {
+        // ao esconder, zera o desconto e recalcula o total
+        document.getElementById('discountValue-' + itemId).value = '';
+      }
+      const item = getItems(user.id).find(i => i.id === itemId);
+      if (item) syncQtyTotal(itemId, item.price);
+    };
+
+    function getItemDiscount(itemId) {
+      const typeEl = document.getElementById('discountType-' + itemId);
+      const valueEl = document.getElementById('discountValue-' + itemId);
+      const value = parseFloat(valueEl ? valueEl.value : 0) || 0;
+      if (!value) return null;
+      return { type: typeEl ? typeEl.value : 'percent', value };
+    }
+
+    function applyDiscountLocal(baseValue, discount) {
+      if (!discount || !discount.value) return baseValue;
+      let result = baseValue;
+      if (discount.type === 'percent') {
+        result = baseValue * (1 - Math.min(100, Math.max(0, discount.value)) / 100);
+      } else {
+        result = baseValue - Math.max(0, discount.value);
+      }
+      return Math.max(0, Math.round(result * 100) / 100);
+    }
+
+    window.setReceiveMode = function (itemId, mode) {
+      const toggle = document.getElementById('receiveToggle-' + itemId);
+      const dateInput = document.getElementById('receiveDate-' + itemId);
+      if (!toggle || !dateInput) return;
+      toggle.querySelectorAll('button').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.mode === mode);
+      });
+      if (mode === 'futuro') {
+        dateInput.style.display = 'block';
+        if (!dateInput.value) {
+          const tomorrow = new Date();
+          tomorrow.setDate(tomorrow.getDate() + 1);
+          dateInput.value = tomorrow.toISOString().slice(0, 10);
+        }
+      } else {
+        dateInput.style.display = 'none';
+      }
+      if (mode === 'parcelado') {
+        openInstallmentModal(itemId);
+      }
+      if (mode === 'assinatura') {
+        openSubscriptionModal(itemId);
+      }
+    };
+
+    function getItemTotal(itemId) {
+      const item = getItems(user.id).find(i => i.id === itemId);
+      const qtyInput = document.getElementById('qty-' + itemId);
+      const qty = Math.max(1, parseInt(qtyInput ? qtyInput.value : 1, 10) || 1);
+      const gross = item ? item.price * qty : 0;
+      const discount = getItemDiscount(itemId);
+      return applyDiscountLocal(gross, discount);
+    }
+
+    function openInstallmentModal(itemId) {
+      currentInstallmentItemId = itemId;
+      const item = getItems(user.id).find(i => i.id === itemId);
+      if (!item) return;
+      const total = getItemTotal(itemId);
+      document.getElementById('installmentItemLabel').textContent = `${item.name} — defina o valor total e como dividi-lo.`;
+      document.getElementById('installmentTotalValue').value = total.toFixed(2);
+      document.getElementById('installmentCount').value = 2;
+      const installments = generateDefaultInstallments(total, 2);
+      renderInstallmentList(installments);
+      document.getElementById('installmentModal').classList.add('open');
+    }
+
+    document.getElementById('installmentTotalValue').addEventListener('input', () => {
+      const total = parseFloat(document.getElementById('installmentTotalValue').value) || 0;
+      const count = Math.max(2, Math.min(24, parseInt(document.getElementById('installmentCount').value, 10) || 2));
+      renderInstallmentList(generateDefaultInstallments(total, count));
+    });
+
+    window.closeInstallmentModal = function () {
+      document.getElementById('installmentModal').classList.remove('open');
+      // se o usuário cancelar sem confirmar, volta o toggle do card para "hoje"
+      if (currentInstallmentItemId) {
+        const toggle = document.getElementById('receiveToggle-' + currentInstallmentItemId);
+        const stillParcelado = toggle && toggle.querySelector('button[data-mode="parcelado"]').classList.contains('active');
+        if (stillParcelado) window.setReceiveMode(currentInstallmentItemId, 'hoje');
+      }
+    };
+
+    // ---- assinatura mensal ----
+    let currentSubscriptionItemId = null;
+    let selectedBillingDay = new Date().getDate();
+
+    function openSubscriptionModal(itemId) {
+      currentSubscriptionItemId = itemId;
+      const item = getItems(user.id).find(i => i.id === itemId);
+      if (!item) return;
+      const total = getItemTotal(itemId);
+      document.getElementById('subscriptionItemLabel').textContent = `${item.name} — defina o valor da mensalidade.`;
+      document.getElementById('subscriptionValue').value = total.toFixed(2);
+      selectedBillingDay = Math.min(28, new Date().getDate());
+      renderBillingDayGrid();
+      document.getElementById('subscriptionModal').classList.add('open');
+    }
+
+    function renderBillingDayGrid() {
+      const grid = document.getElementById('subDayGrid');
+      const days = [1, 5, 10, 15, 20, 25, 28];
+      grid.innerHTML = days.map(d => `
+        <button type="button" class="sub-day-btn ${d === selectedBillingDay ? 'active' : ''}" onclick="selectBillingDay(${d})">${d}</button>
+      `).join('');
+    }
+    window.selectBillingDay = function (d) {
+      selectedBillingDay = d;
+      renderBillingDayGrid();
+    };
+
+    window.closeSubscriptionModal = function () {
+      document.getElementById('subscriptionModal').classList.remove('open');
+      if (currentSubscriptionItemId) {
+        const toggle = document.getElementById('receiveToggle-' + currentSubscriptionItemId);
+        const stillSub = toggle && toggle.querySelector('button[data-mode="assinatura"]').classList.contains('active');
+        if (stillSub) window.setReceiveMode(currentSubscriptionItemId, 'hoje');
+      }
+    };
+
+    document.getElementById('confirmSubscriptionBtn').addEventListener('click', () => {
+      const itemId = currentSubscriptionItemId;
+      const item = getItems(user.id).find(i => i.id === itemId);
+      if (!item) return;
+      const value = parseFloat(document.getElementById('subscriptionValue').value) || 0;
+      if (value <= 0) { showToast('Informe um valor de mensalidade válido.', 'error'); return; }
+
+      const qtyInput = document.getElementById('qty-' + itemId);
+      const qty = Math.max(1, parseInt(qtyInput ? qtyInput.value : 1, 10) || 1);
+      const grossTotal = item.price * qty;
+      // o "desconto" aqui é a diferença entre o valor cadastrado e o valor de mensalidade escolhido
+      const discount = value !== grossTotal ? { type: 'fixed', value: Math.max(0, grossTotal - value) } : null;
+
+      const result = registerSale(user.id, itemId, qty, null, {
+        discount,
+        isSubscription: true,
+        subscriptionDay: selectedBillingDay,
+      });
+      if (!result) return;
+
+      document.getElementById('subscriptionModal').classList.remove('open');
+      showToast(`Assinatura iniciada: ${result.itemName} — ${formatBRL(result.totalValue)}/mês, cobrança todo dia ${selectedBillingDay}.`);
+
+      if (qtyInput) qtyInput.value = 1;
+      window.setReceiveMode(itemId, 'hoje');
+      refreshSidebarRevenue(user.id);
+      refreshAll();
+    });
+
+    [document.getElementById('subscriptionModal')].forEach(modal => {
+      modal.addEventListener('click', (e) => { if (e.target === modal) closeSubscriptionModal(); });
+    });
+
+    function renderInstallmentList(installments) {
+      const list = document.getElementById('installmentList');
+      list.innerHTML = installments.map((inst, i) => `
+        <div class="installment-row" data-idx="${i}">
+          <span class="installment-num">${i + 1}</span>
+          <input type="date" class="inst-date" value="${inst.date}" min="${new Date().toISOString().slice(0,10)}" onchange="recalcInstallmentSum()">
+          <div class="input-prefix-wrap">
+            <span class="prefix">R$</span>
+            <input type="number" class="inst-value" step="0.01" min="0" value="${inst.value.toFixed(2)}" oninput="recalcInstallmentSum()">
+          </div>
+          <button type="button" class="installment-remove" onclick="removeInstallmentRow(${i})" aria-label="Remover parcela" ${installments.length <= 2 ? 'style="opacity:0.3;pointer-events:none;"' : ''}>${icon('trash')}</button>
+        </div>
+      `).join('');
+      recalcInstallmentSum();
+    }
+
+    function readInstallmentsFromForm() {
+      const rows = document.querySelectorAll('#installmentList .installment-row');
+      return Array.from(rows).map(row => ({
+        date: row.querySelector('.inst-date').value,
+        value: parseFloat(row.querySelector('.inst-value').value) || 0,
+      }));
+    }
+
+    window.recalcInstallmentSum = function () {
+      const installments = readInstallmentsFromForm();
+      const sum = installments.reduce((s, i) => s + i.value, 0);
+      const sumEl = document.getElementById('installmentSum');
+      sumEl.innerHTML = `<span class="ok">${formatBRL(sum)}</span>`;
+    };
+
+    window.removeInstallmentRow = function (idx) {
+      const installments = readInstallmentsFromForm();
+      if (installments.length <= 2) return;
+      installments.splice(idx, 1);
+      renderInstallmentList(installments);
+    };
+
+    document.getElementById('regenerateInstallmentsBtn').addEventListener('click', () => {
+      const count = Math.max(2, Math.min(24, parseInt(document.getElementById('installmentCount').value, 10) || 2));
+      const total = parseFloat(document.getElementById('installmentTotalValue').value) || 0;
+      renderInstallmentList(generateDefaultInstallments(total, count));
+    });
+
+    document.getElementById('confirmInstallmentsBtn').addEventListener('click', () => {
+      const itemId = currentInstallmentItemId;
+      const item = getItems(user.id).find(i => i.id === itemId);
+      if (!item) return;
+      const installments = readInstallmentsFromForm();
+      const sum = installments.reduce((s, i) => s + i.value, 0);
+
+      if (installments.some(i => !i.date)) {
+        showToast('Defina uma data para cada parcela.', 'error');
+        return;
+      }
+      const today = new Date().toISOString().slice(0, 10);
+      if (installments.some(i => i.date < today)) {
+        showToast('Nenhuma parcela pode ter data no passado.', 'error');
+        return;
+      }
+      if (sum <= 0) {
+        showToast('A soma das parcelas precisa ser maior que zero.', 'error');
+        return;
+      }
+
+      const qtyInput = document.getElementById('qty-' + itemId);
+      const qty = Math.max(1, parseInt(qtyInput ? qtyInput.value : 1, 10) || 1);
+      const result = registerSale(user.id, itemId, qty, null, { installments });
+      if (!result) return;
+
+      document.getElementById('installmentModal').classList.remove('open');
+      showToast(`Venda parcelada registrada: ${result.itemName} em ${installments.length}x (${formatBRL(result.totalValue)})`);
+
+      if (item.price > 0) {
+        const marginPct = ((item.price - item.cost) / item.price) * 100;
+        if (marginPct < 15) {
+          setTimeout(() => showToast(`Atenção: "${item.name}" tem margem de lucro baixa (${marginPct.toFixed(0)}%).`, 'error'), 700);
+        }
+      }
+
+      if (qtyInput) qtyInput.value = 1;
+      window.setReceiveMode(itemId, 'hoje');
+      refreshSidebarRevenue(user.id);
+      refreshAll();
+    });
+
+    [document.getElementById('installmentModal')].forEach(modal => {
+      modal.addEventListener('click', (e) => { if (e.target === modal) closeInstallmentModal(); });
+    });
+
+    window.handleSale = function (itemId) {
+      const toggle = document.getElementById('receiveToggle-' + itemId);
+      const isParcelado = toggle && toggle.querySelector('button[data-mode="parcelado"]').classList.contains('active');
+      const isAssinatura = toggle && toggle.querySelector('button[data-mode="assinatura"]').classList.contains('active');
+      if (isParcelado) {
+        // a venda parcelada é confirmada dentro do modal, não aqui
+        openInstallmentModal(itemId);
+        return;
+      }
+      if (isAssinatura) {
+        // a assinatura é confirmada dentro do modal, não aqui
+        openSubscriptionModal(itemId);
+        return;
+      }
+
+      const input = document.getElementById('qty-' + itemId);
+      const qty = Math.max(1, parseInt(input ? input.value : 1, 10) || 1);
+      const item = getItems(user.id).find(i => i.id === itemId);
+      const discount = getItemDiscount(itemId);
+
+      const dateInput = document.getElementById('receiveDate-' + itemId);
+      const isFuture = toggle && toggle.querySelector('button[data-mode="futuro"]').classList.contains('active');
+      let receiveDate = null;
+      if (isFuture && dateInput && dateInput.value) {
+        receiveDate = new Date(dateInput.value + 'T12:00:00');
+        if (receiveDate < new Date()) {
+          showToast('A data de recebimento não pode ser no passado.', 'error');
+          return;
+        }
+      }
+
+      const result = registerSale(user.id, itemId, qty, receiveDate, { discount });
+      if (!result) return;
+
+      const receiveMsg = isFuture && receiveDate
+        ? ` — recebe em ${formatDate(result.receiveDate)}`
+        : '';
+      const discountMsg = discount ? ' (com desconto)' : '';
+      showToast(`Venda registrada: ${qty}x ${result.itemName} (${formatBRL(result.totalValue)})${discountMsg}${receiveMsg}`);
+
+      if (item && item.price > 0) {
+        const marginPct = ((item.price - item.cost) / item.price) * 100;
+        if (marginPct < 15) {
+          setTimeout(() => showToast(`Atenção: "${item.name}" tem margem de lucro baixa (${marginPct.toFixed(0)}%).`, 'error'), 700);
+        }
+      }
+      const el = document.getElementById('sale-' + itemId);
+      if (el) {
+        el.classList.add('sale-flash');
+        setTimeout(() => el.classList.remove('sale-flash'), 500);
+      }
+      if (input) input.value = 1;
+      // reseta o seletor de recebimento e o desconto após vender
+      if (toggle) window.setReceiveMode(itemId, 'hoje');
+      const discountRow = document.getElementById('discountRow-' + itemId);
+      if (discountRow) discountRow.style.display = 'none';
+      const discountValueInput = document.getElementById('discountValue-' + itemId);
+      if (discountValueInput) discountValueInput.value = '';
+      refreshSidebarRevenue(user.id);
+      refreshAll();
+    };
+
+
+    window.handleUndo = function (itemId) {
+      const removed = undoLastSale(user.id, itemId, 1);
+      if (removed) {
+        showToast('Última venda desse item foi desfeita.', 'error');
+        refreshSidebarRevenue(user.id);
+        refreshAll();
+      }
+    };
+
+    refreshAll();
+  }
+})();
+</script>
+</body>
+</html>

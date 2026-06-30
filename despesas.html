@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Despesas — Konta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="assets/favicon-32.png">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .expense-type-toggle { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 4px; }
+  .expense-type-toggle button {
+    flex: 1; background: var(--surface-2); color: var(--text-faint);
+    padding: 10px 8px; font-size: 0.82rem; font-weight: 600;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    border-right: 1px solid var(--border);
+  }
+  .expense-type-toggle button:last-child { border-right: none; }
+  .expense-type-toggle button svg { width: 14px; height: 14px; }
+  .expense-type-toggle button.active { background: var(--emerald-glow); color: var(--emerald); }
+  .expense-type-desc { font-size: 0.76rem; color: var(--text-faint); margin: 6px 0 16px; }
+
+  .fixed-day-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 8px; }
+  .fixed-day-btn {
+    background: var(--surface-2); color: var(--text-soft); border: 1px solid var(--border-soft);
+    border-radius: 7px; padding: 8px 0; font-size: 0.78rem; font-weight: 600; text-align: center;
+  }
+  .fixed-day-btn.active { background: var(--emerald-glow); color: var(--emerald); border-color: var(--emerald-dim); }
+
+  .kind-badge { font-size: 0.62rem; padding: 2px 7px; }
+
+  .fixed-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 12px; border-radius: 10px; background: var(--surface-2);
+  }
+  .fixed-row .name { flex: 1; min-width: 0; }
+  .fixed-row .name .n { font-weight: 600; font-size: 0.9rem; color: var(--text); }
+  .fixed-row .name .s { font-size: 0.74rem; color: var(--text-faint); }
+  .fixed-row .val { font-family: var(--font-mono); font-weight: 700; color: var(--red); flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+  <div id="shellRoot"></div>
+
+  <main class="main">
+    <div id="trialBannerRoot"></div>
+
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">Custos gerais</span>
+        <h1>Despesas</h1>
+        <p class="sub">Registre custos fixos do negócio (aluguel, contas, funcionários) para ver seu lucro líquido real.</p>
+      </div>
+      <button class="btn btn-primary" id="openCreateBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+        Nova despesa
+      </button>
+    </div>
+
+    <div class="grid grid-3" id="statsRow" style="margin-bottom:20px;"></div>
+
+    <div class="card" id="fixedExpensesCard" style="margin-bottom:20px;"></div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+        <h3>Despesas deste mês</h3>
+        <span class="badge badge-emerald" id="expenseCountBadge">0 despesas</span>
+      </div>
+      <div id="expensesTableWrap"></div>
+    </div>
+  </main>
+</div>
+
+<!-- modal de criação -->
+<div class="modal-backdrop" id="expenseModal">
+  <div class="modal" style="max-width:420px;">
+    <div class="modal-head">
+      <h3>Nova despesa</h3>
+      <button class="modal-close" onclick="closeExpenseModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+
+    <div class="input-group">
+      <label>Tipo de despesa</label>
+      <div class="expense-type-toggle" id="expenseTypeToggle">
+        <button type="button" class="active" data-kind="variavel" onclick="setExpenseKind('variavel')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2Z"/><path d="M9 7h6M9 11h6M9 15h3"/></svg> Variável</button>
+        <button type="button" data-kind="fixa" onclick="setExpenseKind('fixa')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg> Fixa</button>
+      </div>
+      <p class="expense-type-desc" id="expenseTypeDesc">Lançamento único deste mês — ex: compra de matéria-prima. No mês seguinte você lança de novo com o valor que quiser.</p>
+    </div>
+
+    <form id="expenseForm">
+      <div class="input-group">
+        <label for="expenseName">Descrição</label>
+        <input type="text" id="expenseName" placeholder="Ex: Aluguel da loja" required>
+      </div>
+      <div class="input-group">
+        <label for="expenseValue">Valor</label>
+        <div class="input-prefix-wrap">
+          <span class="prefix">R$</span>
+          <input type="number" id="expenseValue" step="0.01" min="0" placeholder="0,00" required>
+        </div>
+      </div>
+      <div class="input-group" id="expenseDayGroup" style="display:none;">
+        <label>Dia da cobrança todo mês</label>
+        <div class="fixed-day-grid" id="expenseDayGrid"></div>
+        <span class="hint">O primeiro lançamento é feito agora; os próximos caem automaticamente nesse dia.</span>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block" style="margin-top:6px;" id="expenseSubmitBtn">Salvar despesa</button>
+    </form>
+  </div>
+</div>
+
+<!-- modal de confirmação de exclusão -->
+<div class="modal-backdrop" id="confirmModal">
+  <div class="modal" style="max-width:380px;">
+    <div class="modal-head">
+      <h3>Excluir despesa</h3>
+      <button class="modal-close" onclick="closeConfirmModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <p style="margin-bottom:20px;">Tem certeza que deseja excluir <strong id="confirmExpenseName" style="color:var(--text);"></strong>?</p>
+    <div style="display:flex;gap:10px;">
+      <button class="btn btn-ghost btn-block" onclick="closeConfirmModal()">Cancelar</button>
+      <button class="btn btn-danger btn-block" id="confirmDeleteBtn">Excluir</button>
+    </div>
+  </div>
+</div>
+
+<!-- modal de confirmação de cancelamento de despesa fixa -->
+<div class="modal-backdrop" id="confirmCancelFixedModal">
+  <div class="modal" style="max-width:380px;">
+    <div class="modal-head">
+      <h3>Cancelar despesa fixa</h3>
+      <button class="modal-close" onclick="closeConfirmCancelFixedModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <p style="margin-bottom:20px;">Parar de lançar <strong id="confirmCancelFixedName" style="color:var(--text);"></strong> automaticamente todo mês? Os lançamentos já feitos continuam no histórico.</p>
+    <div style="display:flex;gap:10px;">
+      <button class="btn btn-ghost btn-block" onclick="closeConfirmCancelFixedModal()">Voltar</button>
+      <button class="btn btn-danger btn-block" id="confirmCancelFixedBtn">Cancelar despesa fixa</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/supabase-auth.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(async function () {
+  const ctx = await renderShell('despesas');
+  let pendingDeleteId = null;
+  let pendingCancelFixedId = null;
+  let currentExpenseKind = 'variavel';
+  let selectedExpenseDay = new Date().getDate();
+
+  if (ctx) {
+    const { user, status } = ctx;
+
+    // banner de status do plano
+    const bannerRoot = document.getElementById('trialBannerRoot');
+    if (status.isTrial) {
+      bannerRoot.innerHTML = `
+        <div class="trial-banner">
+          <div class="text">Você está no <strong>teste grátis</strong> — restam <strong>${status.daysLeft} dia(s)</strong> com tudo liberado.</div>
+          <button class="btn btn-secondary btn-sm" onclick="showUpgradeModal()">Ver planos</button>
+        </div>`;
+    } else if (status.isFree) {
+      bannerRoot.innerHTML = `
+        <div class="trial-banner">
+          <div class="text">Você está no <strong>plano grátis</strong>. Assine para liberar itens ilimitados e relatórios completos.</div>
+          <button class="btn btn-primary btn-sm" onclick="showUpgradeModal()">Assinar agora</button>
+        </div>`;
+    }
+
+    function renderStats() {
+      const expenses = getExpensesThisMonth(user.id);
+      const totalExpenses = expenses.reduce((sum, e) => sum + e.value, 0);
+      const m = computeMetrics(user.id);
+      const costThisMonth = m.revenueThisMonth > 0
+        ? (getSales(user.id).filter(s => {
+            const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0,0,0,0);
+            return new Date(s.date) >= monthStart;
+          }).reduce((sum, s) => sum + s.cost, 0))
+        : 0;
+      const netProfit = m.revenueThisMonth - costThisMonth - totalExpenses;
+
+      document.getElementById('statsRow').innerHTML = `
+        <div class="card stat-card">
+          <div class="icon-box">${icon('chart')}</div>
+          <span class="label">Faturamento do mês</span>
+          <span class="value money">${formatBRL(m.revenueThisMonth)}</span>
+        </div>
+        <div class="card stat-card amber">
+          <div class="icon-box">${icon('receipt')}</div>
+          <span class="label">Despesas do mês</span>
+          <span class="value money">${formatBRL(totalExpenses)}</span>
+        </div>
+        <div class="card stat-card">
+          <div class="icon-box">${icon('crown')}</div>
+          <span class="label">Lucro líquido do mês</span>
+          <span class="value money" style="color:${netProfit >= 0 ? 'var(--emerald)' : 'var(--red)'};">${formatBRL(netProfit)}</span>
+        </div>
+      `;
+    }
+
+    function renderFixedExpensesCard() {
+      const fixedList = getFixedExpenses(user.id).filter(f => f.active);
+      const card = document.getElementById('fixedExpensesCard');
+      if (fixedList.length === 0) {
+        card.innerHTML = `
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div class="icon-box" style="width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:var(--amber-glow);color:var(--amber);flex-shrink:0;">${icon('repeat')}</div>
+            <div>
+              <h3 style="margin-bottom:2px;">Despesas fixas</h3>
+              <p style="font-size:0.85rem;">Nenhuma despesa fixa cadastrada ainda. Marque "Fixa" ao criar uma despesa (ex: aluguel) para ela se repetir todo mês automaticamente.</p>
+            </div>
+          </div>`;
+        return;
+      }
+      const monthlyTotal = fixedList.reduce((s, f) => s + f.value, 0);
+      card.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+          <h3 style="display:flex;align-items:center;gap:8px;"><span style="width:18px;height:18px;display:inline-flex;color:var(--amber);">${icon('repeat')}</span> Despesas fixas ativas</h3>
+          <span class="badge badge-amber">${formatBRL(monthlyTotal)}/mês</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${fixedList.map(f => `
+            <div class="fixed-row">
+              <div class="name">
+                <div class="n">${escapeHtml(f.name)}</div>
+                <div class="s">Cobrado todo dia ${f.billingDay}</div>
+              </div>
+              <div class="val">${formatBRL(f.value)}</div>
+              <button class="btn btn-secondary btn-sm" onclick="openConfirmCancelFixed('${f.id}', '${escapeHtml(f.name).replace(/'/g, "\\'")}')" title="Cancelar despesa fixa">${icon('trash')}</button>
+            </div>
+          `).join('')}
+        </div>`;
+    }
+
+    function renderTable() {
+      const expenses = getExpenses(user.id).slice().reverse();
+      document.getElementById('expenseCountBadge').textContent = `${expenses.length} ${expenses.length === 1 ? 'despesa' : 'despesas'}`;
+      const wrap = document.getElementById('expensesTableWrap');
+
+      if (expenses.length === 0) {
+        wrap.innerHTML = `
+          <div class="empty-state">
+            ${icon('receipt')}
+            <div class="title">Nenhuma despesa cadastrada</div>
+            <p>Registre aluguel, contas ou outros custos do seu negócio.</p>
+          </div>`;
+        return;
+      }
+
+      wrap.innerHTML = `
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Descrição</th>
+                <th>Tipo</th>
+                <th>Data</th>
+                <th class="money">Valor</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${expenses.map(e => `
+                <tr data-item-id="${e.id}">
+                  <td style="color:var(--text);font-weight:600;">${escapeHtml(e.name)}</td>
+                  <td><span class="badge ${e.kind === 'fixa' ? 'badge-amber' : 'badge-emerald'} kind-badge">${e.kind === 'fixa' ? 'Fixa' : 'Variável'}</span></td>
+                  <td>${formatDate(e.date)}</td>
+                  <td class="money" style="color:var(--red);">${formatBRL(e.value)}</td>
+                  <td>
+                    <button class="btn btn-danger btn-sm" onclick="openConfirmModal('${e.id}', '${escapeHtml(e.name).replace(/'/g, "\\'")}')" aria-label="Excluir">${icon('trash')}</button>
+                  </td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    function refreshAll() {
+      renderStats();
+      renderFixedExpensesCard();
+      renderTable();
+    }
+
+    // ---- toggle de tipo de despesa no modal ----
+    window.setExpenseKind = function (kind) {
+      currentExpenseKind = kind;
+      document.querySelectorAll('#expenseTypeToggle button').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.kind === kind);
+      });
+      const dayGroup = document.getElementById('expenseDayGroup');
+      const desc = document.getElementById('expenseTypeDesc');
+      const submitBtn = document.getElementById('expenseSubmitBtn');
+      if (kind === 'fixa') {
+        dayGroup.style.display = 'block';
+        desc.textContent = 'Repete todo mês automaticamente com o mesmo valor — ex: aluguel. O sistema lança sozinho a cada mês.';
+        submitBtn.textContent = 'Criar despesa fixa';
+        renderExpenseDayGrid();
+      } else {
+        dayGroup.style.display = 'none';
+        desc.textContent = 'Lançamento único deste mês — ex: compra de matéria-prima. No mês seguinte você lança de novo com o valor que quiser.';
+        submitBtn.textContent = 'Salvar despesa';
+      }
+    };
+
+    function renderExpenseDayGrid() {
+      const grid = document.getElementById('expenseDayGrid');
+      const days = [1, 5, 10, 15, 20, 25, 28];
+      grid.innerHTML = days.map(d => `
+        <button type="button" class="fixed-day-btn ${d === selectedExpenseDay ? 'active' : ''}" onclick="selectExpenseDay(${d})">${d}</button>
+      `).join('');
+    }
+    window.selectExpenseDay = function (d) {
+      selectedExpenseDay = d;
+      renderExpenseDayGrid();
+    };
+
+    document.getElementById('openCreateBtn').addEventListener('click', () => {
+      document.getElementById('expenseForm').reset();
+      selectedExpenseDay = new Date().getDate();
+      window.setExpenseKind('variavel');
+      document.getElementById('expenseModal').classList.add('open');
+    });
+    window.closeExpenseModal = function () {
+      document.getElementById('expenseModal').classList.remove('open');
+    };
+
+    document.getElementById('expenseForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      const name = document.getElementById('expenseName').value;
+      const value = document.getElementById('expenseValue').value;
+
+      if (currentExpenseKind === 'fixa') {
+        addFixedExpense(user.id, { name, value, billingDay: selectedExpenseDay });
+        showToast(`Despesa fixa criada: ${name} todo dia ${selectedExpenseDay}.`);
+      } else {
+        addExpense(user.id, { name, value });
+        showToast('Despesa cadastrada.');
+      }
+      closeExpenseModal();
+      refreshAll();
+    });
+
+    window.openConfirmModal = function (id, name) {
+      pendingDeleteId = id;
+      document.getElementById('confirmExpenseName').textContent = name;
+      document.getElementById('confirmModal').classList.add('open');
+    };
+    window.closeConfirmModal = function () {
+      document.getElementById('confirmModal').classList.remove('open');
+      pendingDeleteId = null;
+    };
+    document.getElementById('confirmDeleteBtn').addEventListener('click', function () {
+      if (pendingDeleteId) {
+        const row = document.querySelector(`tr[data-item-id="${pendingDeleteId}"]`);
+        const idToDelete = pendingDeleteId;
+        closeConfirmModal();
+        if (row) {
+          row.classList.add('row-delete-out');
+          setTimeout(() => {
+            deleteExpense(user.id, idToDelete);
+            showToast('Despesa excluída.', 'error');
+            refreshAll();
+          }, 220);
+        } else {
+          deleteExpense(user.id, idToDelete);
+          showToast('Despesa excluída.', 'error');
+          refreshAll();
+        }
+        return;
+      }
+      closeConfirmModal();
+    });
+
+    window.openConfirmCancelFixed = function (id, name) {
+      pendingCancelFixedId = id;
+      document.getElementById('confirmCancelFixedName').textContent = name;
+      document.getElementById('confirmCancelFixedModal').classList.add('open');
+    };
+    window.closeConfirmCancelFixedModal = function () {
+      document.getElementById('confirmCancelFixedModal').classList.remove('open');
+      pendingCancelFixedId = null;
+    };
+    document.getElementById('confirmCancelFixedBtn').addEventListener('click', function () {
+      if (pendingCancelFixedId) {
+        cancelFixedExpense(user.id, pendingCancelFixedId);
+        showToast('Despesa fixa cancelada. Os lançamentos anteriores continuam no histórico.', 'error');
+        refreshAll();
+      }
+      closeConfirmCancelFixedModal();
+    });
+
+    [document.getElementById('expenseModal'), document.getElementById('confirmModal'), document.getElementById('confirmCancelFixedModal')].forEach(modal => {
+      modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('open'); });
+    });
+
+    refreshAll();
+  }
+})();
+</script>
+</body>
+</html>

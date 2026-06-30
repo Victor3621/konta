@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Konta — Entrar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="assets/favicon-32.png">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .auth-page {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .auth-wrap {
+    width: 100%;
+    max-width: 920px;
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    border: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-card);
+    background: var(--surface);
+  }
+  .auth-side {
+    background: linear-gradient(160deg, #0E2419, #0B1F17 65%);
+    padding: 44px 38px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .auth-side::before {
+    content: '';
+    position: absolute;
+    top: -60px; right: -60px;
+    width: 220px; height: 220px;
+    background: radial-gradient(circle, var(--emerald-glow), transparent 70%);
+  }
+  .auth-side .brand-mark { width: 48px; height: 48px; }
+  .auth-side h1 {
+    font-size: 1.9rem;
+    margin-top: 26px;
+    line-height: 1.25;
+    color: var(--text);
+  }
+  .auth-side h1 span { color: var(--emerald); }
+  .auth-side .pitch { margin-top: 14px; font-size: 0.93rem; max-width: 320px; }
+  .feature-list { display: flex; flex-direction: column; gap: 14px; margin-top: 30px; position: relative; z-index: 1; }
+  .feature-list .f { display: flex; gap: 12px; align-items: flex-start; }
+  .feature-list .f .dot {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--emerald-glow); color: var(--emerald);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px;
+  }
+  .feature-list .f .dot svg { width: 12px; height: 12px; }
+  .feature-list .f .ftext strong { color: var(--text); display: block; font-size: 0.88rem; }
+  .feature-list .f .ftext span { color: var(--text-faint); font-size: 0.78rem; }
+  .trial-tag {
+    position: relative; z-index: 1;
+    margin-top: 28px;
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--amber-glow); color: var(--amber);
+    padding: 9px 14px; border-radius: 10px; font-size: 0.8rem; font-weight: 600;
+    border: 1px dashed var(--amber-dim);
+  }
+
+  .auth-form-area { padding: 44px 38px; display: flex; flex-direction: column; }
+  .tabs { display: flex; gap: 6px; background: var(--bg-soft); border: 1px solid var(--border-soft); border-radius: 10px; padding: 4px; margin-bottom: 28px; }
+  .tab-btn {
+    flex: 1; background: transparent; padding: 9px; border-radius: 8px;
+    font-size: 0.85rem; font-weight: 600; color: var(--text-faint);
+  }
+  .tab-btn.active { background: var(--surface); color: var(--emerald); }
+  .auth-form { display: none; }
+  .auth-form.active { display: block; }
+  .form-title { font-size: 1.25rem; margin-bottom: 4px; }
+  .form-sub { font-size: 0.85rem; margin-bottom: 24px; }
+  .error-box {
+    display: none;
+    align-items: flex-start;
+    gap: 9px;
+    background: var(--red-glow); color: var(--red);
+    border: 1px solid var(--red); border-radius: 8px;
+    padding: 11px 13px; font-size: 0.82rem; margin-bottom: 16px;
+    animation: shake 0.4s ease;
+  }
+  .error-box svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 1px; }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-6px); }
+    40% { transform: translateX(5px); }
+    60% { transform: translateX(-3px); }
+    80% { transform: translateX(2px); }
+  }
+  .input-error input { border-color: var(--red) !important; }
+  .demo-box {
+    margin-top: auto;
+    padding-top: 18px;
+    border-top: 1px solid var(--border-soft);
+    font-size: 0.78rem;
+    color: var(--text-faint);
+  }
+  .demo-box code {
+    background: var(--bg-soft); border: 1px solid var(--border-soft);
+    padding: 2px 6px; border-radius: 5px; font-family: var(--font-mono); color: var(--emerald);
+  }
+
+  body.page-leaving { animation: page-fade-out 0.28s ease forwards; }
+  @keyframes page-fade-out {
+    to { opacity: 0; transform: scale(0.985); }
+  }
+  .btn-success-flash {
+    background: var(--emerald) !important;
+    animation: success-pop 0.35s ease;
+  }
+  .btn-success-flash svg { width: 16px; height: 16px; }
+  @keyframes success-pop {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.04); }
+    100% { transform: scale(1); }
+  }
+
+  @media (max-width: 760px) {
+    .auth-wrap { grid-template-columns: 1fr; }
+    .auth-side { display: none; }
+    .auth-form-area { padding: 34px 24px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="auth-page">
+  <div class="auth-wrap">
+    <div class="auth-side">
+      <div>
+        <div class="brand-mark"><img src="assets/logo.png" alt="Konta"></div>
+        <h1>Controle seu <span>faturamento</span> sem complicação.</h1>
+        <p class="pitch">Cadastre o que você vende, registre cada venda com um clique e acompanhe o caixa em tempo real.</p>
+        <div class="feature-list">
+          <div class="f">
+            <div class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+            <div class="ftext"><strong>Venda com um clique</strong><span>Cada item tem um botão — clique e já soma no relatório</span></div>
+          </div>
+          <div class="f">
+            <div class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+            <div class="ftext"><strong>Itens ilimitados</strong><span>Cadastre quantos produtos ou serviços quiser</span></div>
+          </div>
+          <div class="f">
+            <div class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+            <div class="ftext"><strong>Gráfico de faturamento</strong><span>Acompanhe a evolução das vendas dia a dia</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="trial-tag">✦ 7 dias grátis, sem cartão de crédito</div>
+    </div>
+
+    <div class="auth-form-area">
+      <div class="tabs">
+        <button class="tab-btn active" id="tabLogin" onclick="switchTab('login')">Entrar</button>
+        <button class="tab-btn" id="tabSignup" onclick="switchTab('signup')">Criar conta</button>
+      </div>
+
+      <div class="error-box" id="errorBox"></div>
+
+      <form class="auth-form active" id="loginForm">
+        <h2 class="form-title">Bem-vindo de volta</h2>
+        <p class="form-sub">Entre com seu e-mail e senha.</p>
+        <div class="input-group">
+          <label for="loginEmail">E-mail</label>
+          <input type="email" id="loginEmail" placeholder="voce@email.com" autocomplete="email" required>
+        </div>
+        <div class="input-group">
+          <label for="loginPass">Senha</label>
+          <input type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+      </form>
+
+      <form class="auth-form" id="signupForm">
+        <h2 class="form-title">Comece seu teste grátis</h2>
+        <p class="form-sub">7 dias com tudo liberado, sem cartão.</p>
+        <div class="input-group">
+          <label for="signupName">Nome</label>
+          <input type="text" id="signupName" placeholder="Seu nome" autocomplete="name" required>
+        </div>
+        <div class="input-group">
+          <label for="signupEmail">E-mail</label>
+          <input type="email" id="signupEmail" placeholder="voce@email.com" autocomplete="email" required>
+        </div>
+        <div class="input-group">
+          <label for="signupPass">Senha</label>
+          <input type="password" id="signupPass" placeholder="Mínimo 4 caracteres" autocomplete="new-password" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Criar conta e começar</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/supabase-auth.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(async function () {
+  // se já está logado, manda direto pro app
+  await initKontaAuth();
+  const u = getCurrentUser();
+  if (u) {
+    window.location.href = 'inicio.html';
+    return;
+  }
+
+  // vindo da página de vendas com ?signup=1, abre direto na aba "Criar conta"
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('signup') === '1') {
+    switchTab('signup');
+  }
+})();
+
+function switchTab(which) {
+  document.getElementById('tabLogin').classList.toggle('active', which === 'login');
+  document.getElementById('tabSignup').classList.toggle('active', which === 'signup');
+  document.getElementById('loginForm').classList.toggle('active', which === 'login');
+  document.getElementById('signupForm').classList.toggle('active', which === 'signup');
+  hideError();
+}
+
+function showError(msg, fieldsToHighlight = []) {
+  const box = document.getElementById('errorBox');
+  box.innerHTML = '';
+  const iconSpan = document.createElement('span');
+  iconSpan.innerHTML = icon('alert');
+  const textSpan = document.createElement('span');
+  textSpan.textContent = msg;
+  box.appendChild(iconSpan);
+  box.appendChild(textSpan);
+  box.style.display = 'flex';
+  // força reflow para a animação de shake tocar de novo em erros seguidos
+  box.style.animation = 'none';
+  requestAnimationFrame(() => { box.style.animation = ''; });
+
+  document.querySelectorAll('.input-error').forEach(el => el.classList.remove('input-error'));
+  fieldsToHighlight.forEach(id => {
+    const input = document.getElementById(id);
+    if (input) input.closest('.input-group').classList.add('input-error');
+  });
+}
+function hideError() {
+  document.getElementById('errorBox').style.display = 'none';
+  document.querySelectorAll('.input-error').forEach(el => el.classList.remove('input-error'));
+}
+
+function navigateWithFade(url) {
+  document.body.classList.add('page-leaving');
+  setTimeout(() => { window.location.href = url; }, 280);
+}
+
+function setButtonLoading(btn, loadingText) {
+  btn.dataset.originalHtml = btn.innerHTML;
+  btn.innerHTML = loadingText;
+  btn.disabled = true;
+}
+function restoreButton(btn) {
+  if (btn.dataset.originalHtml) btn.innerHTML = btn.dataset.originalHtml;
+  btn.disabled = false;
+}
+
+/* tela exibida depois do cadastro, quando a confirmação por
+   e-mail está ativa (não existe sessão ainda até a pessoa clicar
+   no link recebido por e-mail) */
+function showEmailConfirmationNotice(email) {
+  const authArea = document.querySelector('.auth-form-area');
+  authArea.innerHTML = `
+    <div style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:20px 0;">
+      <div style="width:56px;height:56px;border-radius:50%;background:var(--emerald-glow);display:flex;align-items:center;justify-content:center;margin-bottom:20px;color:var(--emerald);">
+        ${icon('check')}
+      </div>
+      <h2 class="form-title">Quase lá!</h2>
+      <p class="form-sub" style="margin-bottom:6px;">Enviamos um link de confirmação para</p>
+      <p style="font-weight:700;color:var(--text);margin-bottom:20px;">${escapeHtml(email)}</p>
+      <p style="font-size:0.85rem;">Clique no link que chegou no seu e-mail para ativar a conta e começar seu teste grátis de 7 dias. Não esqueça de checar a caixa de spam.</p>
+    </div>
+  `;
+}
+
+document.getElementById('loginForm').addEventListener('submit', async function (e) {
+  e.preventDefault();
+  hideError();
+  const email = document.getElementById('loginEmail').value;
+  const pass = document.getElementById('loginPass').value;
+  const submitBtn = this.querySelector('button[type=submit]');
+  setButtonLoading(submitBtn, 'Entrando...');
+
+  const result = await login(email, pass);
+
+  if (!result.ok) {
+    restoreButton(submitBtn);
+    showError(result.error, ['loginEmail', 'loginPass']);
+    const passInput = document.getElementById('loginPass');
+    passInput.value = '';
+    passInput.focus();
+    return;
+  }
+  submitBtn.innerHTML = icon('check') + ' Tudo certo!';
+  submitBtn.classList.add('btn-success-flash');
+  navigateWithFade('inicio.html');
+});
+
+document.getElementById('signupForm').addEventListener('submit', async function (e) {
+  e.preventDefault();
+  hideError();
+  const name = document.getElementById('signupName').value;
+  const email = document.getElementById('signupEmail').value;
+  const pass = document.getElementById('signupPass').value;
+  const submitBtn = this.querySelector('button[type=submit]');
+  setButtonLoading(submitBtn, 'Criando conta...');
+
+  const result = await signup(name, email, pass);
+
+  if (!result.ok) {
+    restoreButton(submitBtn);
+    showError(result.error, ['signupEmail']);
+    return;
+  }
+
+  if (result.needsEmailConfirmation) {
+    showEmailConfirmationNotice(result.email);
+    return;
+  }
+
+  submitBtn.innerHTML = icon('check') + ' Conta criada!';
+  submitBtn.classList.add('btn-success-flash');
+  navigateWithFade('inicio.html');
+});
+</script>
+</body>
+</html>
