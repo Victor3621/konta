@@ -98,23 +98,23 @@ async function signup(name, email, pass) {
     return { ok: false, error: 'Preencha nome, e-mail e uma senha com 6+ caracteres.' };
   }
 
-  const redirectUrl = window.location.origin + window.location.pathname.replace(/index\.html$/, '') + 'inicio.html';
-
   const { data, error } = await supabaseClient.auth.signUp({
     email: trimmedEmail,
     password: pass,
     options: {
-      emailRedirectTo: redirectUrl,
+      // URL pra onde o Supabase redireciona após o clique no link do e-mail
+      emailRedirectTo: 'https://victor3621.github.io/konta/index.html',
+      // passa o nome como metadata pra o trigger conseguir usar na criação do perfil
+      data: { name: trimmedName },
     },
   });
 
   if (error) {
-    // mensagens mais comuns, traduzidas para o usuário final
     if (error.message && error.message.toLowerCase().includes('already registered')) {
       return { ok: false, error: 'Já existe uma conta com esse e-mail.' };
     }
     if (error.message && error.message.toLowerCase().includes('password')) {
-      return { ok: false, error: 'Senha muito curta ou fraca. Use 6 ou mais caracteres.' };
+      return { ok: false, error: 'Senha muito curta. Use 6 ou mais caracteres.' };
     }
     return { ok: false, error: 'Não foi possível criar a conta. Tente novamente.' };
   }
@@ -123,22 +123,12 @@ async function signup(name, email, pass) {
     return { ok: false, error: 'Não foi possível criar a conta. Tente novamente.' };
   }
 
-  // cria a linha correspondente na tabela profiles
-  const { error: profileError } = await supabaseClient.from('profiles').insert({
-    id: data.user.id,
-    name: trimmedName,
-    plan: 'trial',
-  });
+  // O perfil em `profiles` é criado automaticamente pelo trigger no banco de dados
+  // (handle_new_user) — não precisamos inserir aqui, o que evita o problema de RLS
+  // sem sessão ativa após signUp com confirmação de e-mail.
 
-  if (profileError) {
-    console.error('Erro ao criar perfil:', profileError);
-    // a conta de autenticação já foi criada; mesmo assim avisamos
-    // o usuário para tentar de novo (perfil pode ser recriado no login)
-    return { ok: false, error: 'Conta criada, mas houve um problema ao salvar seus dados. Tente entrar novamente em alguns instantes.' };
-  }
-
-  // com confirmação de e-mail ativada, não há sessão ainda —
-  // a pessoa precisa clicar no link recebido por e-mail primeiro.
+  // com confirmação de e-mail ativada, data.session é null —
+  // a pessoa precisa clicar no link recebido por e-mail primeiro
   const needsEmailConfirmation = !data.session;
 
   return { ok: true, needsEmailConfirmation, email: trimmedEmail };
