@@ -284,7 +284,11 @@ function showEmailConfirmationNotice(email) {
       <h2 class="form-title">Quase lá!</h2>
       <p class="form-sub" style="margin-bottom:6px;">Enviamos um link de confirmação para</p>
       <p style="font-weight:700;color:var(--text);margin-bottom:20px;">${escapeHtml(email)}</p>
-      <p style="font-size:0.85rem;">Clique no link que chegou no seu e-mail para ativar a conta e começar seu teste grátis de 7 dias. Não esqueça de checar a caixa de spam.</p>
+      <div style="background:var(--surface-2);border:1px solid var(--border-soft);border-radius:12px;padding:16px;text-align:left;font-size:0.85rem;display:flex;flex-direction:column;gap:10px;">
+        <p style="display:flex;gap:8px;align-items:flex-start;"><span style="color:var(--emerald);flex-shrink:0;">1.</span> O e-mail vem do remetente <strong style="color:var(--text);">noreply@mail.supabase.io</strong> — se não aparecer na caixa de entrada, verifique a pasta de <strong style="color:var(--text);">spam ou lixo eletrônico</strong>.</p>
+        <p style="display:flex;gap:8px;align-items:flex-start;"><span style="color:var(--emerald);flex-shrink:0;">2.</span> Clique no link dentro do e-mail para ativar sua conta e começar seu teste grátis de <strong style="color:var(--text);">7 dias</strong>.</p>
+        <p style="display:flex;gap:8px;align-items:flex-start;"><span style="color:var(--emerald);flex-shrink:0;">3.</span> O e-mail pode levar alguns minutos para chegar — fique de olho.</p>
+      </div>
     </div>
   `;
 }
